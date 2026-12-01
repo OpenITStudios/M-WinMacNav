@@ -11,6 +11,27 @@ final class WindowSwitcher {
     private var entries: [Entry] = []
     private var index = 0
     private var panel: NSPanel?
+    private var recent: [AXUIElement] = []
+    private func remember(_ window: AXUIElement) {
+        recent.removeAll { CFEqual($0, window) }
+        recent.insert(window, at: 0)
+        if recent.count > 64 { recent.removeLast() }
+    }
+    private func rememberFront() {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        let owner = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(owner, 0.1)
+        guard let value = attribute(owner, kAXFocusedWindowAttribute),
+              CFGetTypeID(value) == AXUIElementGetTypeID() else { return }
+        remember(value as! AXUIElement)
+    }
+    private func ranked(_ entries: [Entry]) -> [Entry] {
+        entries.enumerated().sorted { a, b in
+            let ra = recent.firstIndex { CFEqual($0, a.element.window) } ?? Int.max
+            let rb = recent.firstIndex { CFEqual($0, b.element.window) } ?? Int.max
+            return ra == rb ? a.offset < b.offset : ra < rb
+        }.map { $0.element }
+    }
     private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
@@ -46,7 +67,8 @@ final class WindowSwitcher {
     }
     func step(reverse: Bool) {
         if entries.isEmpty {
-            entries = collect()
+            rememberFront()
+            entries = ranked(collect())
             guard !entries.isEmpty else { return }
             index = 0
         }
@@ -94,6 +116,7 @@ final class WindowSwitcher {
         cancel()
         guard !entry.app.isTerminated else { return }
         AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        remember(entry.window)
         entry.app.activate(options: [])
         AXUIElementPerformAction(entry.window, kAXRaiseAction as CFString)
         AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)

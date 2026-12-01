@@ -90,6 +90,13 @@ final class InputEngine {
             consumed.insert(key)
             return nil
         }
+        if bundle == "com.apple.finder", let action = FinderNavigation.route(key: key, flags: flags) {
+            let translated = event.flags.subtracting(modifiers).union(action.flags)
+            mapped[key] = (translated, action.key)
+            event.flags = translated
+            event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
+            return event
+        }
         guard let action = ShortcutRouter.route(key: key, flags: flags, bundle: bundle) else { return event }
         event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
         let output: CGEventFlags? = action.flags
