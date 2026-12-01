@@ -19,7 +19,6 @@ enum ShortcutRouter {
         if flags == .maskCommand && key == 1 { return action(49, .maskCommand) }
         if flags == .maskCommand && key == 37 { return action(12, [.maskCommand, .maskControl]) }
         if flags == .maskCommand && key == 48 { return action(126, .maskControl) }
-        if flags == .maskAlternate && key == 118 { return action(13, .maskCommand) }
         guard let bundle, browsers.contains(bundle) || bundle == "com.apple.TextEdit" else { return nil }
         if flags == .maskControl && editing.contains(key) { return action(key, .maskCommand) }
         if flags == .maskControl && key == 16 { return action(6, [.maskCommand, .maskShift]) }

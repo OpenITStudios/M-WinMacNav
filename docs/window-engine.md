@@ -1,0 +1,2 @@
+# Window engine
+Source slice: Win+Left/Right snaps to half of the selected screen work area; Win+Up fills it; Win+Down restores a saved frame or minimizes; Alt+F4 presses the native AX close button. Unsupported AX actions do not fall back to quit or tab close. Frame history is bounded and in memory. Multi-display coordinates, resize constraints, stale window identities, asynchronous focus changes and shortcut suppression require native validation. Alt+Tab and desktop toggle remain pending. NOT_EXECUTED.

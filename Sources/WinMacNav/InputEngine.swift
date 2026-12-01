@@ -31,7 +31,7 @@ final class InputEngine {
     }
     private func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            mapped.removeAll()
+            mapped.removeAll(); consumed.removeAll(); winCandidate = false
             // Fail open; require explicit disable/enable to restart.
             return event
         }
@@ -61,6 +61,13 @@ final class InputEngine {
         if flags == .maskCommand && key == 14 {
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 DispatchQueue.main.async { SystemActions.finder() }
+            }
+            consumed.insert(key)
+            return nil
+        }
+        if let command = WindowEngine.command(key: key, flags: flags) {
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                DispatchQueue.main.async { WindowEngine.shared.perform(command) }
             }
             consumed.insert(key)
             return nil
