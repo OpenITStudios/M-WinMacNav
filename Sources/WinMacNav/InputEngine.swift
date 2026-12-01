@@ -82,7 +82,7 @@ final class InputEngine {
                     SystemActions.replayRightClick(at: point)
                     return
                 }
-                let menu = ContextMenu(directory: directory)
+                let menu = ContextMenu(directory: directory, nativePoint: point)
                 self.contextMenu = menu
                 menu.show()
                 self.contextMenu = nil

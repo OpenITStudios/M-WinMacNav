@@ -11,3 +11,4 @@
 - Integrate experimental Finder New submenu with paired right-click interception and native fallback.
 - Add cancellable naming dialog for context-menu New items and reject invalid path components.
 - Add context menu Open in Terminal and Open Folder actions using NSWorkspace.
+- Add native More Options fallback and cancellation guard for pending New item dialogs.

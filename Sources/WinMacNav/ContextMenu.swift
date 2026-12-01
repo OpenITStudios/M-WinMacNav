@@ -2,9 +2,11 @@ import AppKit
 
 final class ContextMenu: NSObject {
     private let directory: URL
+    private let nativePoint: CGPoint
+    private var cancelled = false
     private var activeMenu: NSMenu?
-    func cancel() { activeMenu?.cancelTracking() }
-    init(directory: URL) { self.directory = directory }
+    func cancel() { cancelled = true; activeMenu?.cancelTracking() }
+    init(directory: URL, nativePoint: CGPoint) { self.directory = directory; self.nativePoint = nativePoint }
 
     func show() {
         let menu = NSMenu()
@@ -17,6 +19,11 @@ final class ContextMenu: NSObject {
             submenu.addItem(item)
         }
         new.submenu = submenu
+        menu.autoenablesItems = false
+        let paste = NSMenuItem(title: "Paste", action: nil, keyEquivalent: "")
+        paste.isEnabled = false
+        menu.addItem(paste)
+        menu.addItem(.separator())
         menu.addItem(new)
         menu.addItem(.separator())
         let terminal = NSMenuItem(title: "Open in Terminal", action: #selector(openTerminal), keyEquivalent: "")
@@ -25,17 +32,28 @@ final class ContextMenu: NSObject {
         let reveal = NSMenuItem(title: "Open Folder", action: #selector(openFolder), keyEquivalent: "")
         reveal.target = self
         menu.addItem(reveal)
+        let native = NSMenuItem(title: "More Options (macOS)", action: #selector(nativeOptions), keyEquivalent: "")
+        native.target = self
+        menu.addItem(.separator())
+        menu.addItem(native)
         activeMenu = menu
         defer { activeMenu = nil }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
+    @objc private func nativeOptions() {
+        guard !cancelled else { return }
+        SystemActions.replayRightClick(at: nativePoint)
+    }
+
     @objc private func openTerminal() {
+        guard !cancelled else { return }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
         NSWorkspace.shared.open([directory], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
 
     @objc private func openFolder() {
+        guard !cancelled else { return }
         NSWorkspace.shared.open(directory)
     }
 
@@ -52,7 +70,7 @@ final class ContextMenu: NSObject {
         alert.addButton(withTitle: "Create")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn, !cancelled else { return }
         do {
             let url = try ContextFileActions.create(kind, in: directory, name: field.stringValue)
             NSWorkspace.shared.activateFileViewerSelecting([url])
