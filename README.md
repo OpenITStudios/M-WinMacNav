@@ -7,10 +7,12 @@ See [architecture](docs/architecture.md), [input](docs/input-foundation.md), [sy
 
 Packaging source: `bash scripts/package-app.sh` on an authorized macOS local host, producing `.build/WinMacNav.app` with stable bundle identifier `com.openitstudios.winmacnav`. Optional `WINMACNAV_SIGN_IDENTITY` allows consistent Developer ID signing; an ad-hoc signature does not guarantee Accessibility/Input Monitoring permission persistence. Keep the app at one stable path and do not assume repeated ad-hoc rebuilding preserves macOS permissions.
 
-No build, installation or native test has been executed in this source-only session. Full compatibility remains incomplete.
+The Apple silicon build was packaged, installed and started on macOS 27.2.1. The installed app's keyboard event tap was confirmed active. Live end-to-end coverage of individual shortcuts remains incomplete.
 
 Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic window/Finder/browser navigation. Finder file move: Ctrl+C then Ctrl+Shift+V. Original mapped key events are replaced, not duplicated; unmapped shortcuts remain native. No permanent shortcut settings changes.
 
-Finder uses native context menus. Delete maps to Move to Trash, F2 to Rename, Enter to Open in recognized file-list focus; Ctrl+Shift+N creates a folder using Finder's native shortcut. Unknown focus passes through.
+Finder uses native context menus. Delete and Backspace map to Move to Trash, F2 to Rename, and Enter to Open in recognized file-list focus. Ctrl+Shift+N creates a folder using Finder's native shortcut. Unknown focus passes through.
+
+When macOS has swapped Command and Control, WinMacNav uses the remapped Windows modifier for Spotlight and leaves the screenshot chord to macOS. In **System Settings → Keyboard → Keyboard Shortcuts → Screenshots**, set **Copy picture of selected area to the clipboard** to **Control+Shift+S** for that keyboard layout. When WinMacNav is closed, start it with mapping enabled for the session using `open -a WinMacNav --args --enable`. Alternatively, select **Enable keyboard mapping** from the WinMacNav menu. Both paths require Accessibility and Input Monitoring.
 
 Windows-like Desktop Setup provides native settings guidance for menu bar auto-hide, Stage Manager and Hot Corners. Existing Dock backup/restore covers only the six app-managed Dock keys; manual settings must be restored manually.

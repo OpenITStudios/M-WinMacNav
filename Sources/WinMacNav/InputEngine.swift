@@ -4,7 +4,8 @@ import ApplicationServices
 // Initial mapping is explicitly opt-in and restricted to known GUI applications.
 // Quartz does not establish physical device identity; this is not device-specific.
 final class InputEngine {
-    private var winCandidate = false
+    private var winCandidate: Int64?
+    private var windowsUsesControl = false
     private var generation = 0
     private var enabled = false
     var onDisabled: (() -> Void)?
@@ -24,6 +25,7 @@ final class InputEngine {
     func start() -> Bool {
         if let tap, CGEvent.tapIsEnabled(tap: tap) { return true }
         stop()
+        windowsUsesControl = Self.hasSwappedCommandAndControl()
         let mask = (CGEventMask(1) << CGEventType.leftMouseDown.rawValue) | (CGEventMask(1) << CGEventType.rightMouseDown.rawValue) | (CGEventMask(1) << CGEventType.otherMouseDown.rawValue) | (CGEventMask(1) << CGEventType.flagsChanged.rawValue) | (CGEventMask(1) << CGEventType.keyDown.rawValue) | (CGEventMask(1) << CGEventType.keyUp.rawValue)
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
@@ -44,12 +46,29 @@ final class InputEngine {
         WindowSwitcher.shared.stopTracking()
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil; source = nil; mapped.removeAll(); consumed.removeAll(); winCandidate = false; switching = false; WindowSwitcher.shared.cancel()
+        tap = nil; source = nil; mapped.removeAll(); consumed.removeAll(); winCandidate = nil; switching = false; WindowSwitcher.shared.cancel()
+    }
+    private static func hasSwappedCommandAndControl() -> Bool {
+        let preferences = CFPreferencesCopyMultiple(nil, kCFPreferencesAnyApplication,
+                                                     kCFPreferencesCurrentUser, kCFPreferencesCurrentHost) as? [String: Any]
+        let leftCommand: UInt64 = 0x7000000E3
+        let leftControl: UInt64 = 0x7000000E0
+        return preferences?.contains { key, value in
+            guard key.hasPrefix("com.apple.keyboard.modifiermapping."),
+                  let mappings = value as? [[String: NSNumber]] else { return false }
+            func maps(_ source: UInt64, to destination: UInt64) -> Bool {
+                mappings.contains {
+                    $0["HIDKeyboardModifierMappingSrc"]?.uint64Value == source &&
+                    $0["HIDKeyboardModifierMappingDst"]?.uint64Value == destination
+                }
+            }
+            return maps(leftCommand, to: leftControl) && maps(leftControl, to: leftCommand)
+        } ?? false
     }
     private func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
 
-            mapped.removeAll(); consumed.removeAll(); winCandidate = false; switching = false; WindowSwitcher.shared.cancel()
+            mapped.removeAll(); consumed.removeAll(); winCandidate = nil; switching = false; WindowSwitcher.shared.cancel()
 
             enabled = false; generation += 1
             WindowSwitcher.shared.stopTracking()
@@ -61,7 +80,7 @@ final class InputEngine {
         // Events emitted by our native action bridge must not enter routing again.
         if event.getIntegerValueField(.eventSourceUserData) == SystemActions.eventMarker { return event }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) {
-            winCandidate = false
+            winCandidate = nil
             return event
         }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
@@ -71,16 +90,17 @@ final class InputEngine {
                 switching = false
                 enqueue { WindowSwitcher.shared.commit() }
             }
-            if key == 55 || key == 54 {
-                if flags == .maskCommand { winCandidate = true }
-                else if flags.isEmpty && winCandidate {
-                    winCandidate = false
-                    enqueue { SystemActions.spotlight() }
-                } else { winCandidate = false }
-            } else { winCandidate = false }
+            let windowsFlag: CGEventFlags = windowsUsesControl ? .maskControl : .maskCommand
+            let windowsKey = key == 55 || key == 54 || (windowsUsesControl && (key == 59 || key == 62))
+            if flags.isEmpty && winCandidate == key {
+                winCandidate = nil
+                enqueue { SystemActions.spotlight() }
+            } else {
+                winCandidate = windowsKey && flags == windowsFlag && winCandidate == nil ? key : nil
+            }
             return event
         }
-        if type == .keyDown { winCandidate = false }
+        if type == .keyDown { winCandidate = nil }
         if type == .keyUp {
             if consumed.remove(key) != nil { return nil }
             if let mapping = mapped.removeValue(forKey: key) { event.flags = mapping.flags; event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key) }
@@ -88,7 +108,7 @@ final class InputEngine {
         }
         guard type == .keyDown else { return event }
         if let mapping = mapped[key] {
-            if (key == 1 && mapping.key == 21) || (key == 117 && mapping.key == 51) { return nil }
+            if (key == 1 && mapping.key == 21) || ((key == 117 || key == 51) && mapping.key == 51) { return nil }
             event.flags = mapping.flags
             event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key)
             return event
@@ -99,6 +119,9 @@ final class InputEngine {
         }
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let flags = event.flags.intersection(modifiers)
+        if windowsUsesControl && key == 1 && (flags == [.maskControl, .maskShift] || flags == [.maskCommand, .maskShift]) {
+            return event
+        }
         if switching && key == 53 {
             switching = false
             consumed.insert(key)

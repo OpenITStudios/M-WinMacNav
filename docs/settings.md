@@ -3,3 +3,5 @@ Menu entries open native Mouse and Desktop & Dock settings. Ctrl+Shift+Esc opens
 
 ## Windows-like desktop setup
 Use the menu-bar item Windows-like Desktop Setup for a native settings checklist and System Settings launcher. Existing Dock preview/apply/restore remains unchanged. Set menu bar auto-hide to Always, Stage Manager Off and all Hot Corners to — manually; settings locations vary by macOS version. Record previous values before changing them. These manual changes are not included in the Dock backup or restore. No custom taskbar, Start menu, undocumented new preference writes or automatic system changes. Win-alone continues to open Spotlight. Native validation NOT_EXECUTED.
+
+In **Desktop & Dock**, set **Click wallpaper to reveal desktop** to **Only in Stage Manager** so a wallpaper click leaves windows in place while Stage Manager is off. Native edge tiling is available in the same pane. These settings were checked in System Settings on macOS 27.2.1.

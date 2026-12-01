@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Restore Dock settings", action: #selector(restoreSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Diagnostics", action: #selector(diagnostics), keyEquivalent: "").target = self
         item.menu = menu
+        if CommandLine.arguments.contains("--enable") { enable() }
     }
     private func message(_ title: String, _ detail: String) {
         let alert = NSAlert()

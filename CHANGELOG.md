@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Support Windows-key Spotlight on keyboards with Command and Control swapped, and let macOS handle the corresponding screenshot chord.
+- Route Finder Delete and Backspace to Trash for recognized file-list focus, including focused rows and cells.
+- Allow opting in to keyboard mapping at launch with `--enable`.
 - Add native menu-bar application, input routing, screenshot chord, system navigation, window actions and Alt+Tab.
 - Add Finder and GUI clipboard mappings, event-driven MRU tracking and disable-time action cancellation.
 - Use explicit Finder Ctrl+C then Ctrl+Shift+V for native move; remove inferred cut tracking.
