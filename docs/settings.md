@@ -1,0 +1,2 @@
+# Settings
+Menu entries open native Mouse and Desktop & Dock settings. Ctrl+Shift+Esc opens Activity Monitor. Settings deep links are best effort and not native verified. No preferences are overwritten by this slice. Desired settings: mouse scroll direction Windows-like, optional acceleration off; Dock bottom visible, magnification/recent apps off, minimize into icon, Stage Manager and hot corners off. Automated plan/apply/restore and mouse buttons remain pending. Native checks NOT_EXECUTED.

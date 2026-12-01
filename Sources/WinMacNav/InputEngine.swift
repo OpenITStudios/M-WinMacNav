@@ -97,6 +97,13 @@ final class InputEngine {
             return nil
         }
         if consumed.contains(key) { return nil }
+        if flags == [.maskControl, .maskShift] && key == 53 {
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                enqueue { SettingsNavigation.openActivityMonitor() }
+            }
+            consumed.insert(key)
+            return nil
+        }
         if flags == .maskCommand && key == 2 {
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 enqueue { SystemActions.showDesktop() }

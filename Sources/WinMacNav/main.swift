@@ -12,8 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Enable keyboard mapping", action: #selector(enable), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Disable keyboard mapping", action: #selector(disable), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open Mouse Settings", action: #selector(mouseSettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open Desktop & Dock Settings", action: #selector(dockSettings), keyEquivalent: "").target = self
         item.menu = menu
     }
+    @objc private func mouseSettings() { SettingsNavigation.openMouse() }
+    @objc private func dockSettings() { SettingsNavigation.openDock() }
     @objc private func enable() {
         guard AXIsProcessTrusted(), CGPreflightListenEventAccess() else {
             let alert = NSAlert()
