@@ -8,7 +8,4 @@
 - Verify generated app bundle signing during packaging; document stable path and signing limitations.
 - Suppress repeated screenshot keydown; correct browser back/forward and add Ctrl+O.
 - Guard native action events against self-routing and avoid starting mappings on orphaned key repeats.
-- Integrate experimental Finder New submenu with paired right-click interception and native fallback.
-- Add cancellable naming dialog for context-menu New items and reject invalid path components.
-- Add context menu Open in Terminal and Open Folder actions using NSWorkspace.
-- Add native More Options fallback and cancellation guard for pending New item dialogs.
+- Remove experimental custom context menu and file creation; preserve native Finder menus and suppress repeated mapped Delete.

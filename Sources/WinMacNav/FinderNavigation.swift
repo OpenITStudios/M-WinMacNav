@@ -13,6 +13,9 @@ enum FinderNavigation {
         guard AXUIElementCopyAttributeValue(focus, kAXRoleAttribute as CFString, &role) == .success,
               let name = role as? String,
               ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(name) else { return false }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(focus, &pid) == .success,
+              NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder" else { return false }
         return true
     }
 

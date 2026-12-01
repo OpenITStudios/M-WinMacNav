@@ -15,8 +15,6 @@ final class InputEngine {
             action()
         }
     }
-    private var pendingContext: URL?
-    private var contextMenu: ContextMenu?
     private var switching = false
     private var consumed = Set<Int64>()
     private var tap: CFMachPort?
@@ -26,7 +24,7 @@ final class InputEngine {
     func start() -> Bool {
         if let tap, CGEvent.tapIsEnabled(tap: tap) { return true }
         stop()
-        let mask = (CGEventMask(1) << CGEventType.leftMouseDown.rawValue) | (CGEventMask(1) << CGEventType.rightMouseDown.rawValue) | (CGEventMask(1) << CGEventType.rightMouseUp.rawValue) | (CGEventMask(1) << CGEventType.otherMouseDown.rawValue) | (CGEventMask(1) << CGEventType.flagsChanged.rawValue) | (CGEventMask(1) << CGEventType.keyDown.rawValue) | (CGEventMask(1) << CGEventType.keyUp.rawValue)
+        let mask = (CGEventMask(1) << CGEventType.leftMouseDown.rawValue) | (CGEventMask(1) << CGEventType.rightMouseDown.rawValue) | (CGEventMask(1) << CGEventType.otherMouseDown.rawValue) | (CGEventMask(1) << CGEventType.flagsChanged.rawValue) | (CGEventMask(1) << CGEventType.keyDown.rawValue) | (CGEventMask(1) << CGEventType.keyUp.rawValue)
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
             return Unmanaged<InputEngine>.fromOpaque(context).takeUnretainedValue().handle(type, event).map { Unmanaged.passUnretained($0) }
@@ -40,9 +38,7 @@ final class InputEngine {
         return true
     }
     func stop() {
-        pendingContext = nil
-        contextMenu?.cancel()
-        contextMenu = nil
+
 
         enabled = false; generation += 1
         WindowSwitcher.shared.stopTracking()
@@ -52,9 +48,7 @@ final class InputEngine {
     }
     private func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            pendingContext = nil
-            contextMenu?.cancel()
-            contextMenu = nil
+
             mapped.removeAll(); consumed.removeAll(); winCandidate = false; switching = false; WindowSwitcher.shared.cancel()
 
             enabled = false; generation += 1
@@ -66,34 +60,10 @@ final class InputEngine {
         guard enabled else { return event }
         // Events emitted by our native action bridge must not enter routing again.
         if event.getIntegerValueField(.eventSourceUserData) == SystemActions.eventMarker { return event }
-        if type == .rightMouseDown {
-            winCandidate = false
-            guard contextMenu == nil, event.flags.intersection(modifiers).isEmpty else { return event }
-            pendingContext = ContextResolver.directory(at: event.location)
-            return pendingContext == nil ? event : nil
-        }
-        if type == .rightMouseUp {
-            guard let directory = pendingContext else { return event }
-            pendingContext = nil
-            let point = event.location
-            enqueue { [weak self] in
-                guard let self else { return }
-                guard ContextResolver.directory(at: point) == directory else {
-                    SystemActions.replayRightClick(at: point)
-                    return
-                }
-                let menu = ContextMenu(directory: directory, nativePoint: point)
-                self.contextMenu = menu
-                menu.show()
-                self.contextMenu = nil
-            }
-            return nil
-        }
-        if [.leftMouseDown, .otherMouseDown].contains(type) {
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) {
             winCandidate = false
             return event
         }
-        if contextMenu != nil { return event }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged {
             let flags = event.flags.intersection(modifiers)
@@ -118,7 +88,7 @@ final class InputEngine {
         }
         guard type == .keyDown else { return event }
         if let mapping = mapped[key] {
-            if key == 1 && mapping.key == 21 { return nil }
+            if (key == 1 && mapping.key == 21) || (key == 117 && mapping.key == 51) { return nil }
             event.flags = mapping.flags
             event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key)
             return event

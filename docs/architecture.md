@@ -8,7 +8,7 @@ Use one first-party Swift/AppKit menu-bar application, Apple frameworks only. No
 ## Owners
 - Input: Quartz CGEventTap, explicit shortcut allowlist, modifier state and fail-open behavior. Device identity is not guaranteed by Quartz; per-device mapping is out of scope. Preserve terminal, remote and game contexts; IDE focus requires native application keybindings or verified accessibility context.
 - Windows: AXUIElement and AXObserver for supported window actions, NSWorkspace for app activation; native screenshot shortcuts. Alt+Tab needs a first-party switcher; thumbnails optional pending Screen Recording permission. Do not claim access to all Spaces or protected windows.
-- Finder: native shortcuts, focus-sensitive mapping; explicit native move; no inferred clipboard intent.
+- Finder: native shortcuts, focus-sensitive mapping; explicit native move; no inferred clipboard intent. Native context menus only; no custom file creation or mouse interception.
 - Mouse: native settings only.
 - Preferences: explicit plan/apply/doctor/restore; preserve unrelated settings and user edits, local backups only. No automatic permissions, updates or installation.
 - Native titlebar controls remain unchanged. Relocation, overlays and RTL modifications are explicitly out of scope.
