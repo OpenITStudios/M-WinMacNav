@@ -1,0 +1,2 @@
+# Window switcher
+Initial source: Alt+Tab enumerates accessible windows, displays an icon/title panel, cycles forward or backward, and raises the selected window on Alt release. Escape cancels. No screen recording or thumbnail capture. Ordering is focused application first, then PID; true MRU ordering remains pending. AX enumeration latency, minimized/hidden windows, Spaces, activation, input races and panel layout need native validation. NOT_EXECUTED.

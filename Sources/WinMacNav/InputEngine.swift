@@ -5,6 +5,7 @@ import ApplicationServices
 // Quartz does not establish physical device identity; this is not device-specific.
 final class InputEngine {
     private var winCandidate = false
+    private var switching = false
     private var consumed = Set<Int64>()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -27,17 +28,21 @@ final class InputEngine {
     func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil; source = nil; mapped.removeAll(); consumed.removeAll(); winCandidate = false
+        tap = nil; source = nil; mapped.removeAll(); consumed.removeAll(); winCandidate = false; switching = false; WindowSwitcher.shared.cancel()
     }
     private func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            mapped.removeAll(); consumed.removeAll(); winCandidate = false
+            mapped.removeAll(); consumed.removeAll(); winCandidate = false; switching = false; WindowSwitcher.shared.cancel()
             // Fail open; require explicit disable/enable to restart.
             return event
         }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged {
             let flags = event.flags.intersection(modifiers)
+            if switching && !flags.contains(.maskAlternate) {
+                switching = false
+                DispatchQueue.main.async { WindowSwitcher.shared.commit() }
+            }
             if key == 55 || key == 54 {
                 if flags == .maskCommand { winCandidate = true }
                 else if flags.isEmpty && winCandidate {
@@ -57,6 +62,19 @@ final class InputEngine {
         if let mapping = mapped[key] { event.flags = mapping.flags; event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key); return event }
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let flags = event.flags.intersection(modifiers)
+        if switching && key == 53 {
+            switching = false
+            consumed.insert(key)
+            DispatchQueue.main.async { WindowSwitcher.shared.cancel() }
+            return nil
+        }
+        if key == 48 && (flags == .maskAlternate || flags == [.maskAlternate, .maskShift]) {
+            let reverse = flags.contains(.maskShift)
+            switching = true
+            consumed.insert(key)
+            DispatchQueue.main.async { WindowSwitcher.shared.step(reverse: reverse) }
+            return nil
+        }
         if consumed.contains(key) { return nil }
         if flags == .maskCommand && key == 14 {
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {

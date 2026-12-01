@@ -1,0 +1,106 @@
+import AppKit
+import ApplicationServices
+
+final class WindowSwitcher {
+    static let shared = WindowSwitcher()
+    private struct Entry {
+        let app: NSRunningApplication
+        let window: AXUIElement
+        let title: String
+    }
+    private var entries: [Entry] = []
+    private var index = 0
+    private var panel: NSPanel?
+    private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
+        return value
+    }
+    private func collect() -> [Entry] {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let apps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && !$0.isTerminated
+        }.sorted { a, b in
+            if a.processIdentifier == front { return b.processIdentifier != front }
+            if b.processIdentifier == front { return false }
+            return a.processIdentifier < b.processIdentifier
+        }
+        var result: [Entry] = []
+        for app in apps {
+            let owner = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(owner, 0.1)
+            guard let windows = attribute(owner, kAXWindowsAttribute) as? [AXUIElement] else { continue }
+            let focused = attribute(owner, kAXFocusedWindowAttribute)
+            let ordered = windows.sorted { a, b in
+                guard let focused else { return false }
+                return CFEqual(a, focused) && !CFEqual(b, focused)
+            }
+            for window in ordered {
+                guard (attribute(window, kAXRoleAttribute) as? String) == kAXWindowRole else { continue }
+                let title = attribute(window, kAXTitleAttribute) as? String ?? ""
+                result.append(Entry(app: app, window: window, title: title.isEmpty ? (app.localizedName ?? "Window") : title))
+                if result.count == 64 { return result }
+            }
+        }
+        return result
+    }
+    func step(reverse: Bool) {
+        if entries.isEmpty {
+            entries = collect()
+            guard !entries.isEmpty else { return }
+            index = 0
+        }
+        index = (index + (reverse ? entries.count - 1 : 1)) % entries.count
+        render()
+    }
+    private func render() {
+        let width: CGFloat = 420
+        let count = min(entries.count, 7)
+        let height = CGFloat(count * 44 + 24)
+        let p = panel ?? NSPanel(contentRect: CGRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isReleasedWhenClosed = false
+        p.level = .floating
+        p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+        let start = max(0, min(index - 3, entries.count - count))
+        for i in start..<(start + count) {
+            let entry = entries[i]
+            let icon = NSImageView(image: entry.app.icon ?? NSImage())
+            icon.widthAnchor.constraint(equalToConstant: 30).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: 30).isActive = true
+            let label = NSTextField(labelWithString: (i == index ? "›  " : "    ") + entry.title)
+            label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
+            label.font = i == index ? .boldSystemFont(ofSize: 14) : .systemFont(ofSize: 14)
+            let row = NSStackView(views: [icon, label])
+            row.orientation = .horizontal
+            row.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            stack.addArrangedSubview(row)
+        }
+        p.contentView = stack
+        p.setContentSize(NSSize(width: width, height: height))
+        p.center()
+        p.orderFrontRegardless()
+        panel = p
+    }
+    func commit() {
+        guard entries.indices.contains(index) else { cancel(); return }
+        let entry = entries[index]
+        cancel()
+        guard !entry.app.isTerminated else { return }
+        AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        entry.app.activate(options: [])
+        AXUIElementPerformAction(entry.window, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    }
+    func cancel() {
+        panel?.orderOut(nil)
+        entries.removeAll()
+        index = 0
+    }
+}
