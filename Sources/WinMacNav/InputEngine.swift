@@ -38,7 +38,7 @@ final class InputEngine {
         return true
     }
     func stop() {
-        FinderNavigation.reset()
+
         enabled = false; generation += 1
         WindowSwitcher.shared.stopTracking()
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
@@ -48,7 +48,7 @@ final class InputEngine {
     private func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             mapped.removeAll(); consumed.removeAll(); winCandidate = false; switching = false; WindowSwitcher.shared.cancel()
-            FinderNavigation.reset()
+
             enabled = false; generation += 1
             WindowSwitcher.shared.stopTracking()
             onDisabled?()
@@ -82,14 +82,11 @@ final class InputEngine {
             return event
         }
         guard type == .keyDown else { return event }
-        if let mapping = mapped[key] { event.flags = mapping.flags; event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key); return event }
+        if let mapping = mapped[key] {
+            if key == 1 && mapping.key == 21 { return nil }
+            event.flags = mapping.flags; event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key); return event }
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let flags = event.flags.intersection(modifiers)
-        if bundle != "com.apple.finder" ||
-            (key == 8 && (flags == .maskControl || flags == .maskCommand)) ||
-            (key == 7 && flags == .maskCommand) {
-            FinderNavigation.reset()
-        }
         if switching && key == 53 {
             switching = false
             consumed.insert(key)
