@@ -16,3 +16,16 @@ Finder uses native context menus. Delete and Backspace map to Move to Trash, F2 
 When macOS has swapped Command and Control, WinMacNav uses the remapped Windows modifier for Spotlight and leaves the screenshot chord to macOS. In **System Settings → Keyboard → Keyboard Shortcuts → Screenshots**, set **Copy picture of selected area to the clipboard** to **Control+Shift+S** for that keyboard layout. When WinMacNav is closed, start it with mapping enabled for the session using `open -a WinMacNav --args --enable`. Alternatively, select **Enable keyboard mapping** from the WinMacNav menu. Both paths require Accessibility and Input Monitoring.
 
 Windows-like Desktop Setup provides native settings guidance for menu bar auto-hide, Stage Manager and Hot Corners. Existing Dock backup/restore covers only the six app-managed Dock keys; manual settings must be restored manually.
+
+## Keep WinMacNav running
+
+The optional [LaunchAgent](packaging/com.openitstudios.winmacnav.autostart.plist) starts WinMacNav at login and relaunches it if the process exits. It uses macOS launchd and runs the same WinMacNav executable with `--enable`. Install the app in `/Applications/WinMacNav.app`, grant Accessibility and Input Monitoring, and quit any manually started WinMacNav instance before loading the agent.
+
+```sh
+label=com.openitstudios.winmacnav.autostart
+mkdir -p "$HOME/Library/LaunchAgents"
+install -m 644 "packaging/$label.plist" "$HOME/Library/LaunchAgents/$label.plist"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$label.plist"
+```
+
+To disable automatic launching, unload it with `launchctl bootout "gui/$(id -u)/com.openitstudios.winmacnav.autostart"` and move its plist out of `~/Library/LaunchAgents`. The agent was verified on macOS 27.2.1 by stopping WinMacNav and observing it restart with its keyboard event tap active.

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Package an opt-in macOS LaunchAgent to start WinMacNav at login and restart it on process exit.
 - Support Windows-key Spotlight on keyboards with Command and Control swapped, and let macOS handle the corresponding screenshot chord.
 - Route Finder Delete and Backspace to Trash for recognized file-list focus, including focused rows and cells.
 - Allow opting in to keyboard mapping at launch with `--enable`.
