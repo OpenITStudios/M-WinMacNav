@@ -6,7 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var item: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "WinMacNav"
+        item.button?.title = "WinMacNav OFF"
+        engine.onDisabled = { [weak self] in self?.item.button?.title = "WinMacNav OFF" }
         let menu = NSMenu()
         menu.addItem(withTitle: "Enable keyboard mapping", action: #selector(enable), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Disable keyboard mapping", action: #selector(disable), keyEquivalent: "").target = self

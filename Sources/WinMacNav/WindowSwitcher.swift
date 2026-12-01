@@ -12,6 +12,43 @@ final class WindowSwitcher {
     private var index = 0
     private var panel: NSPanel?
     private var recent: [AXUIElement] = []
+    private var activationToken: NSObjectProtocol?
+    private var focusObserver: AXObserver?
+    private var observedApp: AXUIElement?
+    func startTracking() {
+        guard activationToken == nil else { return }
+        activationToken = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.observeFront()
+        }
+        observeFront()
+    }
+    func stopTracking() {
+        if let activationToken { NSWorkspace.shared.notificationCenter.removeObserver(activationToken) }
+        activationToken = nil
+        detachFocus()
+        recent.removeAll()
+    }
+    private func detachFocus() {
+        if let observer = focusObserver {
+            if let observedApp { AXObserverRemoveNotification(observer, observedApp, kAXFocusedWindowChangedNotification as CFString) }
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        }
+        focusObserver = nil; observedApp = nil
+    }
+    private func observeFront() {
+        detachFocus()
+        rememberFront()
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        let owner = AXUIElementCreateApplication(app.processIdentifier)
+        var observer: AXObserver?
+        guard AXObserverCreate(app.processIdentifier, { _, _, _, context in
+            guard let context else { return }
+            Unmanaged<WindowSwitcher>.fromOpaque(context).takeUnretainedValue().rememberFront()
+        }, &observer) == .success, let observer else { return }
+        guard AXObserverAddNotification(observer, owner, kAXFocusedWindowChangedNotification as CFString, Unmanaged.passUnretained(self).toOpaque()) == .success else { return }
+        focusObserver = observer; observedApp = owner
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+    }
     private func remember(_ window: AXUIElement) {
         recent.removeAll { CFEqual($0, window) }
         recent.insert(window, at: 0)
