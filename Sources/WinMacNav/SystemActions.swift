@@ -9,6 +9,12 @@ enum SystemActions {
             event.post(tap: .cghidEventTap)
         }
     }
+    static func replayRightClick(at point: CGPoint) {
+        guard let source = CGEventSource(stateID: .privateState),
+              let down = CGEvent(mouseEventSource: source, mouseType: .rightMouseDown, mouseCursorPosition: point, mouseButton: .right),
+              let up = CGEvent(mouseEventSource: source, mouseType: .rightMouseUp, mouseCursorPosition: point, mouseButton: .right) else { return }
+        post(down, up)
+    }
     static func spotlight() {
         guard let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: true),

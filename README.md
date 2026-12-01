@@ -10,3 +10,5 @@ Packaging source: `bash scripts/package-app.sh` on an authorized macOS local hos
 No build, installation or native test has been executed in this source-only session. Full compatibility remains incomplete.
 
 Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic window/Finder/browser navigation. Finder file move: Ctrl+C then Ctrl+Shift+V. Original mapped key events are replaced, not duplicated; unmapped shortcuts remain native. No permanent shortcut settings changes.
+
+Experimental [context menu](docs/context-menu.md): strict Finder background candidates only; native compatibility unverified.

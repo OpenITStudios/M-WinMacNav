@@ -8,3 +8,4 @@
 - Verify generated app bundle signing during packaging; document stable path and signing limitations.
 - Suppress repeated screenshot keydown; correct browser back/forward and add Ctrl+O.
 - Guard native action events against self-routing and avoid starting mappings on orphaned key repeats.
+- Integrate experimental Finder New submenu with paired right-click interception and native fallback.

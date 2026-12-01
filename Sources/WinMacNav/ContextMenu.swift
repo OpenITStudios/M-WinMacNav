@@ -2,6 +2,8 @@ import AppKit
 
 final class ContextMenu: NSObject {
     private let directory: URL
+    private var activeMenu: NSMenu?
+    func cancel() { activeMenu?.cancelTracking() }
     init(directory: URL) { self.directory = directory }
 
     func show() {
@@ -16,6 +18,8 @@ final class ContextMenu: NSObject {
         }
         new.submenu = submenu
         menu.addItem(new)
+        activeMenu = menu
+        defer { activeMenu = nil }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
