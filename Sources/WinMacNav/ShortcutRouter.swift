@@ -22,7 +22,7 @@ enum ShortcutRouter {
         if flags == .maskCommand && key == 48 { return action(126, .maskControl) }
         guard let bundle, browsers.contains(bundle) || gui.contains(bundle) || bundle == "com.apple.TextEdit" else { return nil }
         if bundle == "com.apple.finder" {
-            if flags == .maskControl && key == 7 { return nil } // File cut requires a separate verified transaction.
+            if flags == .maskControl && key == 7 { return nil }
             if flags == .maskControl && key == 37 { return action(5, [.maskCommand, .maskShift]) }
             if flags == [.maskControl, .maskShift] && key == 45 { return action(45, [.maskCommand, .maskShift]) }
             if flags == .maskAlternate && key == 126 { return action(126, .maskCommand) }
