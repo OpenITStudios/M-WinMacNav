@@ -26,8 +26,19 @@ final class ContextMenu: NSObject {
     @objc private func create(_ sender: NSMenuItem) {
         let kinds: [ContextFileActions.Kind] = [.folder, .text, .markdown]
         guard kinds.indices.contains(sender.tag) else { return }
+        let kind = kinds[sender.tag]
+        let alert = NSAlert()
+        alert.messageText = "New " + sender.title
+        alert.informativeText = "Enter a name."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.stringValue = kind.stem
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         do {
-            let url = try ContextFileActions.create(kinds[sender.tag], in: directory)
+            let url = try ContextFileActions.create(kind, in: directory, name: field.stringValue)
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } catch {
             let alert = NSAlert(error: error)

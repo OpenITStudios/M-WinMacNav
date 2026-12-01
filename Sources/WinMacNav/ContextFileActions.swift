@@ -15,13 +15,17 @@ enum ContextFileActions {
     }
 
     // Never overwrite existing items, including symlinks.
-    static func create(_ kind: Kind, in directory: URL) throws -> URL {
+    static func create(_ kind: Kind, in directory: URL, name requested: String? = nil) throws -> URL {
         guard directory.isFileURL else { throw CocoaError(.fileWriteUnsupportedScheme) }
+        let stem = requested ?? kind.stem
+        guard !stem.isEmpty, stem != ".", stem != "..", !stem.contains("/"), !stem.contains(":"), !stem.utf8.contains(0) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
         let fd = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
         defer { close(fd) }
         for index in 1...1000 {
-            let name = kind.stem + (index == 1 ? "" : " (\(index))") + kind.suffix
+            let name = stem + (index == 1 ? "" : " (\(index))") + kind.suffix
             let result: Int32
             if kind == .folder {
                 result = mkdirat(fd, name, 0o777)
