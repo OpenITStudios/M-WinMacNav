@@ -9,7 +9,7 @@ Packaging source: `bash scripts/package-app.sh` on an authorized macOS local hos
 
 The Apple silicon build was packaged, installed and started on macOS 27.2.1. The installed app's keyboard event tap was confirmed active. Live end-to-end coverage of individual shortcuts remains incomplete.
 
-Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic window/Finder/browser navigation. Finder file move: Ctrl+C then Ctrl+Shift+V. Original mapped key events are replaced, not duplicated; unmapped shortcuts remain native. No permanent shortcut settings changes.
+Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic window/Finder/browser navigation. Finder file move: Ctrl+C then Ctrl+Shift+V. Original mapped key events are replaced, not duplicated; unmapped shortcuts remain native. The app itself leaves shortcut preferences to macOS.
 
 Finder uses native context menus. Delete and Backspace map to Move to Trash, F2 to Rename, and Enter to Open in recognized file-list focus. Ctrl+Shift+N creates a folder using Finder's native shortcut. Unknown focus passes through.
 
@@ -29,3 +29,21 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$label.plist"
 ```
 
 To disable automatic launching, unload it with `launchctl bootout "gui/$(id -u)/com.openitstudios.winmacnav.autostart"` and move its plist out of `~/Library/LaunchAgents`. The agent was verified on macOS 27.2.1 by stopping WinMacNav and observing it restart with its keyboard event tap active.
+
+### Use the same keyboard preset on every device
+
+The optional keyboard-preset agent applies the same Win/Command ↔ Control swap to both sides of every connected keyboard, including built-in keyboards. macOS stores these settings per device. The agent applies one shared preset to new devices at login and on connection, with a two-minute fallback scan. Enabling this policy replaces existing modifier remaps for connected keyboards. The agent does not read keystrokes.
+
+Set **Copy picture of selected area to the clipboard** to **Control+Shift+S** in macOS as described above. Keep the WinMacNav autostart agent enabled. Then install the keyboard-preset agent from the checkout:
+
+```sh
+bash scripts/install-keyboard-preset.sh
+```
+
+The agent also checks for a stopped keyboard event tap. It restarts the existing autostart job after two consecutive misses, with at least five minutes between restart attempts. This also reactivates the tap after a manual disable. Turn off the agent first to keep keyboard mapping off for the session.
+
+```sh
+bash scripts/install-keyboard-preset.sh --uninstall
+```
+
+Uninstalling stops the policy and the health check. To undo the saved modifier swaps, use **Restore Defaults** in **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** for the affected keyboards.
