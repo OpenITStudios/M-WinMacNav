@@ -7,11 +7,10 @@ final class InputEngine {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var mapped: [Int64: (flags: CGEventFlags, key: Int64)] = [:]
-    private let editing: Set<Int64> = [0, 6, 7, 8, 9, 1, 3, 35] // A Z X C V S F P
-    private let allowed: Set<String> = ["com.apple.TextEdit", "com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox"]
     private let modifiers: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift]
     func start() -> Bool {
-        if tap != nil { return true }
+        if let tap, CGEvent.tapIsEnabled(tap: tap) { return true }
+        stop()
         let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue) | (CGEventMask(1) << CGEventType.keyUp.rawValue)
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
@@ -41,17 +40,11 @@ final class InputEngine {
         }
         guard type == .keyDown else { return event }
         if let mapping = mapped[key] { event.flags = mapping.flags; event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key); return event }
-        guard let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, allowed.contains(bundle) else { return event }
+        let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let flags = event.flags.intersection(modifiers)
-        var output: CGEventFlags?
-        if flags == .maskControl && editing.contains(key) {
-            output = .maskCommand
-        } else if flags == [.maskCommand, .maskShift] && key == 1 {
-            // Win+Shift+S -> native region capture to clipboard (Cmd+Ctrl+Shift+4).
-            event.setIntegerValueField(.keyboardEventKeycode, value: 21)
-            // Key identity must also be translated on release; handled separately below.
-            output = [.maskCommand, .maskControl, .maskShift]
-        }
+        guard let action = ShortcutRouter.route(key: key, flags: flags, bundle: bundle) else { return event }
+        event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
+        let output: CGEventFlags? = action.flags
         if let output {
             let translated = event.flags.subtracting(modifiers).union(output)
             mapped[key] = (translated, event.getIntegerValueField(.keyboardEventKeycode))
