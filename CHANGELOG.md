@@ -9,3 +9,4 @@
 - Suppress repeated screenshot keydown; correct browser back/forward and add Ctrl+O.
 - Guard native action events against self-routing and avoid starting mappings on orphaned key repeats.
 - Remove experimental custom context menu and file creation; preserve native Finder menus and suppress repeated mapped Delete.
+- Add native desktop setup checklist and System Settings launcher; preserve existing Dock backup/restore scope.

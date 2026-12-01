@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Disable keyboard mapping", action: #selector(disable), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open Mouse Settings", action: #selector(mouseSettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Windows-like Desktop Setup", action: #selector(desktopSetup), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open Desktop & Dock Settings", action: #selector(dockSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Preview Windows-like Dock settings", action: #selector(planSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Apply Dock settings", action: #selector(applySettings), keyEquivalent: "").target = self
@@ -43,6 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc private func diagnostics() {
         message("Diagnostics", "Accessibility: \(AXIsProcessTrusted())\nInput Monitoring: \(CGPreflightListenEventAccess())\n\(DockPreferences.plan())")
+    }
+    @objc private func desktopSetup() {
+        let alert = NSAlert()
+        alert.messageText = "Windows-like Desktop Setup"
+        alert.informativeText = SettingsNavigation.desktopGuide
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Close")
+        if alert.runModal() == .alertFirstButtonReturn { SettingsNavigation.openSystemSettings() }
     }
     @objc private func mouseSettings() { SettingsNavigation.openMouse() }
     @objc private func dockSettings() { SettingsNavigation.openDock() }

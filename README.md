@@ -12,3 +12,5 @@ No build, installation or native test has been executed in this source-only sess
 Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic window/Finder/browser navigation. Finder file move: Ctrl+C then Ctrl+Shift+V. Original mapped key events are replaced, not duplicated; unmapped shortcuts remain native. No permanent shortcut settings changes.
 
 Finder uses native context menus. Delete maps to Move to Trash, F2 to Rename, Enter to Open in recognized file-list focus; Ctrl+Shift+N creates a folder using Finder's native shortcut. Unknown focus passes through.
+
+Windows-like Desktop Setup provides native settings guidance for menu bar auto-hide, Stage Manager and Hot Corners. Existing Dock backup/restore covers only the six app-managed Dock keys; manual settings must be restored manually.
