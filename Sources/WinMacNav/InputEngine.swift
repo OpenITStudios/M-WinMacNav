@@ -85,7 +85,11 @@ final class InputEngine {
         if let mapping = mapped[key] { event.flags = mapping.flags; event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key); return event }
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let flags = event.flags.intersection(modifiers)
-        if bundle != "com.apple.finder" || (key == 8 && (flags == .maskControl || flags == .maskCommand)) { FinderNavigation.reset() }
+        if bundle != "com.apple.finder" ||
+            (key == 8 && (flags == .maskControl || flags == .maskCommand)) ||
+            (key == 7 && flags == .maskCommand) {
+            FinderNavigation.reset()
+        }
         if switching && key == 53 {
             switching = false
             consumed.insert(key)
