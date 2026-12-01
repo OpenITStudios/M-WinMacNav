@@ -14,7 +14,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open Mouse Settings", action: #selector(mouseSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open Desktop & Dock Settings", action: #selector(dockSettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Preview Windows-like Dock settings", action: #selector(planSettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Apply Dock settings", action: #selector(applySettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Restore Dock settings", action: #selector(restoreSettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Diagnostics", action: #selector(diagnostics), keyEquivalent: "").target = self
         item.menu = menu
+    }
+    private func message(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
+    }
+    @objc private func planSettings() { message("Dock settings", DockPreferences.plan()) }
+    @objc private func applySettings() {
+        let alert = NSAlert()
+        alert.messageText = "Apply Dock settings?"
+        alert.informativeText = DockPreferences.plan() + "\nOriginal values are saved locally. Changes may require logout."
+        alert.addButton(withTitle: "Apply")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do { try DockPreferences.apply(); message("Preferences saved", "Changes may require logout.") }
+        catch { message("Apply failed", error.localizedDescription) }
+    }
+    @objc private func restoreSettings() {
+        do { let result = try DockPreferences.restore(); message("Restore", result) }
+        catch { message("Restore failed", error.localizedDescription) }
+    }
+    @objc private func diagnostics() {
+        message("Diagnostics", "Accessibility: \(AXIsProcessTrusted())\nInput Monitoring: \(CGPreflightListenEventAccess())\n\(DockPreferences.plan())")
     }
     @objc private func mouseSettings() { SettingsNavigation.openMouse() }
     @objc private func dockSettings() { SettingsNavigation.openDock() }
