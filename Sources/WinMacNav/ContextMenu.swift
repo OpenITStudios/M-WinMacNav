@@ -18,9 +18,25 @@ final class ContextMenu: NSObject {
         }
         new.submenu = submenu
         menu.addItem(new)
+        menu.addItem(.separator())
+        let terminal = NSMenuItem(title: "Open in Terminal", action: #selector(openTerminal), keyEquivalent: "")
+        terminal.target = self
+        menu.addItem(terminal)
+        let reveal = NSMenuItem(title: "Open Folder", action: #selector(openFolder), keyEquivalent: "")
+        reveal.target = self
+        menu.addItem(reveal)
         activeMenu = menu
         defer { activeMenu = nil }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    @objc private func openTerminal() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+        NSWorkspace.shared.open([directory], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    }
+
+    @objc private func openFolder() {
+        NSWorkspace.shared.open(directory)
     }
 
     @objc private func create(_ sender: NSMenuItem) {

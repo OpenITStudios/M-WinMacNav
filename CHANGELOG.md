@@ -10,3 +10,4 @@
 - Guard native action events against self-routing and avoid starting mappings on orphaned key repeats.
 - Integrate experimental Finder New submenu with paired right-click interception and native fallback.
 - Add cancellable naming dialog for context-menu New items and reject invalid path components.
+- Add context menu Open in Terminal and Open Folder actions using NSWorkspace.
