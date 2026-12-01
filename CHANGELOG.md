@@ -7,3 +7,4 @@
 - Add explicit Dock preference preview, backup, apply, conflict-aware restore and diagnostics.
 - Verify generated app bundle signing during packaging; document stable path and signing limitations.
 - Suppress repeated screenshot keydown; correct browser back/forward and add Ctrl+O.
+- Guard native action events against self-routing and avoid starting mappings on orphaned key repeats.

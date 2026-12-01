@@ -55,6 +55,9 @@ final class InputEngine {
             // Fail open; require explicit disable/enable to restart.
             return event
         }
+        guard enabled else { return event }
+        // Events emitted by our native action bridge must not enter routing again.
+        if event.getIntegerValueField(.eventSourceUserData) == SystemActions.eventMarker { return event }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) {
             winCandidate = false
             return event
@@ -84,7 +87,14 @@ final class InputEngine {
         guard type == .keyDown else { return event }
         if let mapping = mapped[key] {
             if key == 1 && mapping.key == 21 { return nil }
-            event.flags = mapping.flags; event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key); return event }
+            event.flags = mapping.flags
+            event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key)
+            return event
+        }
+        // A repeated key that began before enable must not start a new action.
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && !consumed.contains(key) {
+            return event
+        }
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let flags = event.flags.intersection(modifiers)
         if switching && key == 53 {
