@@ -1,5 +1,9 @@
 # M-WinMacNav
 
-Windows-like daily navigation for macOS, using native capabilities and narrowly scoped configuration of existing utilities.
+First-party Windows-like daily navigation for macOS, built with Swift and public Apple frameworks. No third-party runtime utilities or packages.
 
-**State:** source development; not installed or native-tested. See the project behavior contract as implementation proceeds. Original right-side window controls remain a required, unresolved capability; no overlay or SIP changes.
+## Scope
+Keyboard and text navigation, screenshot-to-clipboard, window switching and snapping, Finder, browser, mouse and Dock behavior, and reversible settings. Native titlebar controls remain unchanged.
+
+## Development
+See [architecture](docs/architecture.md). Source development is in progress; no installable application or native test result is available yet.
