@@ -11,7 +11,7 @@ Use one first-party Swift/AppKit menu-bar application, Apple frameworks only. No
 - Finder: native shortcuts, focus-sensitive mapping; cut/move requires verified clipboard semantics, no destructive fallback.
 - Mouse: native settings first; public event APIs only for missing behavior.
 - Preferences: explicit plan/apply/doctor/restore; preserve unrelated settings and user edits, local backups only. No automatic permissions, updates or installation.
-- Right-side original window controls: mandatory unresolved research. No overlay, duplicate controls, global RTL change or injection. Public AppKit APIs do not establish cross-app relocation. Do not claim completion until proven.
+- Native titlebar controls remain unchanged. Relocation, overlays and RTL modifications are explicitly out of scope.
 
 ## Delivery sequence
 1. Adopt pinned AgentSkill and project MainSkill.
