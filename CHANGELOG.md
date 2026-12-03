@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Stabilize indicator color recovery, avoid skipping the first available window when the focused window is omitted, and prune window references on application exit.
 - Guard single instance, preserve intentional Quit, pause sampling on sleep and resume eligible mapping on wake; keep the menu bar visible in desktop guidance.
 - Separate bounded RAM and temperature sampling, and escalate RAM colors on public memory pressure notifications.
 - Display CPU temperature and estimated available RAM in the existing menu bar item (mapping state in tooltip only) with a native thermometer icon, automatic color hints, one five-second timer and a read-only optional Apple Silicon sensor adapter. Reuse the icon/font and avoid rebuilding unchanged display values.

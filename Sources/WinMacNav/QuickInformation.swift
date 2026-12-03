@@ -30,9 +30,13 @@ final class QuickInformation {
             return Memory(available: max(0, min(total, total - used)), total: total)
         }
 
-        var level: Level {
+        var level: Level { level(previous: nil) }
+
+        func level(previous: Level?) -> Level {
             let ratio = available / total
-            return ratio < 0.10 ? .critical : ratio < 0.20 ? .warning : .normal
+            if ratio < 0.10 || (previous == .critical && ratio < 0.12) { return .critical }
+            if ratio < 0.20 || ((previous == .critical || previous == .warning) && ratio < 0.22) { return .warning }
+            return .normal
         }
 
         static func read() -> Memory? {
@@ -56,12 +60,12 @@ final class QuickInformation {
         }
     }
 
-    static func temperatureLevel(_ celsius: Double?, thermal: ProcessInfo.ThermalState) -> Level {
+    static func temperatureLevel(_ celsius: Double?, thermal: ProcessInfo.ThermalState, previous: Level? = nil) -> Level {
         if thermal == .critical { return .critical }
-        if let celsius, celsius >= 90 { return .critical }
+        if let celsius, celsius >= 90 || (previous == .critical && celsius >= 88) { return .critical }
         if thermal == .serious || thermal == .fair { return .warning }
         guard thermal == .nominal, let celsius else { return .unavailable }
-        return celsius >= 75 ? .warning : .normal
+        return celsius >= 75 || ((previous == .warning || previous == .critical) && celsius >= 73) ? .warning : .normal
     }
 
     private weak var button: NSStatusBarButton?
@@ -73,6 +77,7 @@ final class QuickInformation {
     private var temperature: Double?
     private var thermal: ProcessInfo.ThermalState?
     private var memory: Memory?
+    private var capacityLevel: Level?
     private var pressureSource: DispatchSourceMemoryPressure?
     private var pressure: Level = .normal
     private var suspended = false
@@ -126,6 +131,7 @@ final class QuickInformation {
         temperature = nil
         thermal = nil
         memory = nil
+        capacityLevel = nil
         render()
     }
 
@@ -150,7 +156,7 @@ final class QuickInformation {
         let token = generation
         thermal = ProcessInfo.processInfo.thermalState
         if let pending = memoryPending {
-            if now - pending >= 10 { memory = nil }
+            if now - pending >= 10 { memory = nil; capacityLevel = nil }
         } else {
             memoryPending = now
             memoryWorker.async { [weak self] in
@@ -160,6 +166,7 @@ final class QuickInformation {
                     self.memoryPending = nil
                     guard self.generation == token, !self.suspended else { return }
                     self.memory = result
+                    self.capacityLevel = result?.level(previous: self.capacityLevel)
                     self.render()
                 }
             }
@@ -192,9 +199,9 @@ final class QuickInformation {
         guard let button else { return }
         let cpu = temperature.map { String(format: "%.0f°C", $0) } ?? "N/A"
         let ram = memory.map { String(format: "%.1f GB", $0.available / 1e9) } ?? "N/A"
-        let cpuLevel = thermal.map { Self.temperatureLevel(temperature, thermal: $0) } ?? .unavailable
+        let cpuLevel = thermal.map { Self.temperatureLevel(temperature, thermal: $0, previous: lastDisplay?.temperatureLevel) } ?? .unavailable
         let display = Display(temperature: cpu, ram: ram, temperatureLevel: cpuLevel,
-                              ramLevel: Self.memoryLevel(memory?.level, pressure: pressure))
+                              ramLevel: Self.memoryLevel(capacityLevel, pressure: pressure))
         if lastDisplay != display {
             let title = NSMutableAttributedString(string: "")
             func append(_ value: String, _ color: NSColor) {

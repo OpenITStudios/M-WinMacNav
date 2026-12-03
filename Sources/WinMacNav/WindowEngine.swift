@@ -10,6 +10,9 @@ final class WindowEngine {
     }
     private var saved: [(target: Target, frame: CGRect)] = []
     func clearHistory() { saved.removeAll() }
+    func removeTerminated(pid: pid_t) {
+        saved.removeAll { $0.target.app.processIdentifier == pid || $0.target.app.isTerminated }
+    }
     static func command(key: Int64, flags: CGEventFlags) -> Command? {
         if flags == .maskAlternate && key == 118 { return .close }
         guard flags == .maskCommand else { return nil }

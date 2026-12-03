@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+        center.addObserver(self, selector: #selector(didTerminateApplication), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         if CommandLine.arguments.contains("--enable") { enable() }
     }
     private func message(_ title: String, _ detail: String) {
@@ -96,6 +97,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.stop()
         quickInformation.setMappingEnabled(false)
         quickInformation.suspend()
+    }
+    @objc private func didTerminateApplication(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        WindowEngine.shared.removeTerminated(pid: app.processIdentifier)
+        WindowSwitcher.shared.removeTerminated(pid: app.processIdentifier)
     }
     @objc private func didWake(_ notification: Notification) {
         quickInformation.resume()

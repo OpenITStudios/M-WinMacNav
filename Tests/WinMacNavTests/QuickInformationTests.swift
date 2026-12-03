@@ -23,6 +23,17 @@ final class QuickInformationTests: XCTestCase {
         XCTAssertEqual(QuickInformation.memoryLevel(nil, pressure: .normal), .unavailable)
     }
 
+    func testHysteresis() {
+        XCTAssertEqual(QuickInformation.Memory(available: 11, total: 100).level(previous: .critical), .critical)
+        XCTAssertEqual(QuickInformation.Memory(available: 12, total: 100).level(previous: .critical), .warning)
+        XCTAssertEqual(QuickInformation.Memory(available: 21, total: 100).level(previous: .warning), .warning)
+        XCTAssertEqual(QuickInformation.Memory(available: 22, total: 100).level(previous: .warning), .normal)
+        XCTAssertEqual(QuickInformation.temperatureLevel(89, thermal: .nominal, previous: .critical), .critical)
+        XCTAssertEqual(QuickInformation.temperatureLevel(87, thermal: .nominal, previous: .critical), .warning)
+        XCTAssertEqual(QuickInformation.temperatureLevel(74, thermal: .nominal, previous: .warning), .warning)
+        XCTAssertEqual(QuickInformation.temperatureLevel(72, thermal: .nominal, previous: .warning), .normal)
+    }
+
     func testColorBoundaries() {
         XCTAssertEqual(QuickInformation.Memory(available: 20, total: 100).level, .normal)
         XCTAssertEqual(QuickInformation.Memory(available: 10, total: 100).level, .warning)

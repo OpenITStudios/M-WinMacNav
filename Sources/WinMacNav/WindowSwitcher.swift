@@ -131,7 +131,10 @@ final class WindowSwitcher {
                 if let focused = result.focused { self.remember(focused) }
                 self.entries = self.ranked(result.entries.filter { !$0.app.isTerminated })
                 guard !self.entries.isEmpty else { self.cancel(); return }
-                self.index = Self.wrappedIndex(self.offset, count: self.entries.count)
+                let frontIndex = result.focused.flatMap { focused in
+                    self.entries.firstIndex { CFEqual($0.window, focused) }
+                }
+                self.index = Self.selectionIndex(offset: self.offset, count: self.entries.count, frontIndex: frontIndex)
                 if self.released { self.commit() } else { self.render() }
             }
         }
@@ -167,6 +170,18 @@ final class WindowSwitcher {
             }
         }
         return (result, frontWindow)
+    }
+    static func selectionIndex(offset: Int, count: Int, frontIndex: Int?) -> Int {
+        // When the focused window was omitted, first forward Tab selects the
+        // first available window instead of silently skipping it.
+        let base = frontIndex ?? (offset > 0 ? -1 : 0)
+        return wrappedIndex(base + offset, count: count)
+    }
+    func removeTerminated(pid: pid_t) {
+        recent.removeAll { window in
+            var owner: pid_t = 0
+            return AXUIElementGetPid(window, &owner) != .success || owner == pid
+        }
     }
     static func wrappedIndex(_ offset: Int, count: Int) -> Int {
         guard count > 0 else { return 0 }
