@@ -8,7 +8,19 @@ final class WindowSwitcher {
         let window: AXUIElement
         let title: String
     }
+    private struct AppSnapshot {
+        let app: NSRunningApplication
+        let pid: pid_t
+        let name: String
+    }
+    private let collectionQueue = DispatchQueue(label: "WinMacNav.window-collection", qos: .userInitiated)
+    private var collectionInFlight = false
+    private var session: UUID?
+    private var requestedFront: pid_t?
+    private var offset = 0
+    private var released = false
     private var entries: [Entry] = []
+    var hasSession: Bool { session != nil }
     private var index = 0
     private var panel: NSPanel?
     private var rows: [(icon: NSImageView, label: NSTextField)] = []
@@ -20,7 +32,11 @@ final class WindowSwitcher {
     func startTracking() {
         guard activationToken == nil else { return }
         activationToken = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.observeFront()
+            guard let self else { return }
+            if self.hasSession, NSWorkspace.shared.frontmostApplication?.processIdentifier != self.requestedFront {
+                self.cancel()
+            }
+            self.observeFront()
         }
         observeFront()
     }
@@ -42,6 +58,7 @@ final class WindowSwitcher {
         rememberFront()
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         let owner = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(owner, 0.05)
         var observer: AXObserver?
         guard AXObserverCreate(app.processIdentifier, { _, _, _, context in
             guard let context else { return }
@@ -60,7 +77,7 @@ final class WindowSwitcher {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         let owner = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(owner, 0.1)
-        guard let value = attribute(owner, kAXFocusedWindowAttribute),
+        guard let value = Self.attribute(owner, kAXFocusedWindowAttribute),
               CFGetTypeID(value) == AXUIElementGetTypeID() else { return }
         remember(value as! AXUIElement)
     }
@@ -71,47 +88,97 @@ final class WindowSwitcher {
             a.rank == b.rank ? a.index < b.index : a.rank < b.rank
         }.map { $0.entry }
     }
-    private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+    private static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
         return value
     }
-    private func collect() -> [Entry] {
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    // Snapshot AppKit state on main; the worker only talks to Accessibility.
+    private func startCollectionIfNeeded() {
+        guard !collectionInFlight, let token = session, let front = requestedFront, entries.isEmpty else { return }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front else { cancel(); return }
         let apps = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular && !$0.isTerminated
+        }.map {
+            AppSnapshot(app: $0, pid: $0.processIdentifier, name: $0.localizedName ?? "Window")
         }.sorted { a, b in
-            if a.processIdentifier == front { return b.processIdentifier != front }
-            if b.processIdentifier == front { return false }
-            return a.processIdentifier < b.processIdentifier
+            if a.pid == front { return b.pid != front }
+            if b.pid == front { return false }
+            return a.pid < b.pid
         }
+        collectionInFlight = true
+        collectionQueue.async { [weak self] in
+            let result = Self.collect(apps, front: front)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.collectionInFlight = false
+                guard self.session == token else {
+                    self.startCollectionIfNeeded()
+                    return
+                }
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front else {
+                    self.cancel()
+                    return
+                }
+                if let focused = result.focused { self.remember(focused) }
+                self.entries = self.ranked(result.entries.filter { !$0.app.isTerminated })
+                guard !self.entries.isEmpty else { self.cancel(); return }
+                self.index = Self.wrappedIndex(self.offset, count: self.entries.count)
+                if self.released { self.commit() } else { self.render() }
+            }
+        }
+    }
+    private static func collect(_ apps: [AppSnapshot], front: pid_t) -> (entries: [Entry], focused: AXUIElement?) {
         var result: [Entry] = []
+        var frontWindow: AXUIElement?
+        // A slow application must not monopolize the worker. This is a soft
+        // budget; individual AX calls also have explicit messaging timeouts.
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.6
         for app in apps {
-            let owner = AXUIElementCreateApplication(app.processIdentifier)
-            AXUIElementSetMessagingTimeout(owner, 0.1)
+            guard ProcessInfo.processInfo.systemUptime < deadline else { break }
+            let owner = AXUIElementCreateApplication(app.pid)
+            AXUIElementSetMessagingTimeout(owner, 0.05)
             guard let windows = attribute(owner, kAXWindowsAttribute) as? [AXUIElement] else { continue }
             let focused = attribute(owner, kAXFocusedWindowAttribute)
-            let ordered = windows.sorted { a, b in
-                guard let focused else { return false }
-                return CFEqual(a, focused) && !CFEqual(b, focused)
+            if app.pid == front, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() {
+                frontWindow = (focused as! AXUIElement)
             }
+            let ordered = windows.enumerated().sorted { a, b in
+                guard let focused else { return a.offset < b.offset }
+                let af = CFEqual(a.element, focused), bf = CFEqual(b.element, focused)
+                return af == bf ? a.offset < b.offset : af
+            }.map { $0.element }
             for window in ordered {
+                if result.count >= 64 || ProcessInfo.processInfo.systemUptime >= deadline {
+                    return (result, frontWindow)
+                }
+                AXUIElementSetMessagingTimeout(window, 0.05)
                 guard (attribute(window, kAXRoleAttribute) as? String) == kAXWindowRole else { continue }
                 let title = attribute(window, kAXTitleAttribute) as? String ?? ""
-                result.append(Entry(app: app, window: window, title: title.isEmpty ? (app.localizedName ?? "Window") : title))
-                if result.count == 64 { return result }
+                result.append(Entry(app: app.app, window: window, title: title.isEmpty ? app.name : title))
             }
         }
-        return result
+        return (result, frontWindow)
+    }
+    static func wrappedIndex(_ offset: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        let remainder = offset % count
+        return remainder < 0 ? remainder + count : remainder
     }
     func step(reverse: Bool) {
-        if entries.isEmpty {
-            rememberFront()
-            entries = ranked(collect())
-            guard !entries.isEmpty else { return }
-            index = 0
+        if released { cancel() }
+        if session == nil {
+            guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+            session = UUID()
+            requestedFront = front
         }
-        index = (index + (reverse ? entries.count - 1 : 1)) % entries.count
+        let delta = reverse ? -1 : 1
+        if entries.isEmpty {
+            offset += delta
+            startCollectionIfNeeded()
+            return
+        }
+        index = Self.wrappedIndex(index + delta, count: entries.count)
         render()
     }
     private func render() {
@@ -165,6 +232,14 @@ final class WindowSwitcher {
         panel = p
     }
     func commit() {
+        guard hasSession, NSWorkspace.shared.frontmostApplication?.processIdentifier == requestedFront else {
+            cancel()
+            return
+        }
+        if entries.isEmpty {
+            released = true
+            return
+        }
         guard entries.indices.contains(index) else { cancel(); return }
         let entry = entries[index]
         cancel()
@@ -176,6 +251,10 @@ final class WindowSwitcher {
         AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)
     }
     func cancel() {
+        session = nil
+        requestedFront = nil
+        released = false
+        offset = 0
         panel?.orderOut(nil)
         entries.removeAll()
         // Keep only the small row views; release app icons and titles when hidden.

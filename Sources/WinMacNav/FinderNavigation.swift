@@ -3,21 +3,27 @@ import ApplicationServices
 
 enum FinderNavigation {
     private static func fileFocus() -> Bool {
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.05)
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier == "com.apple.finder" else { return false }
+        let owner = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(owner, 0.02)
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &value) == .success,
+        guard AXUIElementCopyAttributeValue(owner, kAXFocusedUIElementAttribute as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return false }
         let focus = value as! AXUIElement
         var pid: pid_t = 0
         guard AXUIElementGetPid(focus, &pid) == .success,
-              NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder" else { return false }
+              pid == app.processIdentifier else { return false }
         var element = focus
         for _ in 0..<4 {
+            // Timeout applies to this AX reference only, not the whole process.
+            AXUIElementSetMessagingTimeout(element, 0.02)
             var role: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success,
                   let name = role as? String else { return false }
-            if ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(name) { return true }
+            if ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(name) {
+                return NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+            }
             guard ["AXRow", "AXCell", "AXImage", "AXStaticText"].contains(name) else { return false }
             var parent: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success,

@@ -18,6 +18,21 @@ final class InputEngine {
         }
     }
     private var switching = false
+    private var switchPending = false
+    private var switchEpoch = 0
+    private func enqueueSwitch(_ action: @escaping () -> Void) {
+        let epoch = switchEpoch
+        enqueue { [weak self] in
+            guard self?.switchEpoch == epoch else { return }
+            action()
+        }
+    }
+    private func cancelSwitch() {
+        switching = false
+        switchPending = false
+        switchEpoch += 1
+        WindowSwitcher.shared.cancel()
+    }
     private var consumed = Set<Int64>()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -51,8 +66,7 @@ final class InputEngine {
         mapped.removeAll()
         consumed.removeAll()
         winCandidate = nil
-        switching = false
-        WindowSwitcher.shared.cancel()
+        cancelSwitch()
     }
     func stop() {
         enabled = false
@@ -110,6 +124,7 @@ final class InputEngine {
         if event.getIntegerValueField(.eventSourceUserData) == SystemActions.eventMarker { return event }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) {
             winCandidate = nil
+            if switchPending { cancelSwitch() }
             return event
         }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
@@ -117,7 +132,7 @@ final class InputEngine {
             let flags = event.flags.intersection(modifiers)
             if switching && !flags.contains(.maskAlternate) {
                 switching = false
-                enqueue { WindowSwitcher.shared.commit() }
+                enqueueSwitch { WindowSwitcher.shared.commit() }
             }
             let windowsFlag: CGEventFlags = windowsUsesControl ? .maskControl : .maskCommand
             let windowsKey = key == 55 || key == 54 || (windowsUsesControl && (key == 59 || key == 62))
@@ -136,6 +151,16 @@ final class InputEngine {
             return event
         }
         guard type == .keyDown else { return event }
+        let flags = event.flags.intersection(modifiers)
+        let isSwitch = key == 48 && (flags == .maskAlternate || flags == [.maskAlternate, .maskShift])
+        if !isSwitch && switchPending {
+            let swallowEscape = key == 53 && (switching || WindowSwitcher.shared.hasSession)
+            cancelSwitch()
+            if swallowEscape {
+                consumed.insert(key)
+                return nil
+            }
+        }
         if let mapping = mapped[key] {
             if (key == 1 && mapping.key == 21) || ((key == 117 || key == 51) && mapping.key == 51) { return nil }
             event.flags = mapping.flags
@@ -146,21 +171,16 @@ final class InputEngine {
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && !consumed.contains(key) {
             return event
         }
-        let flags = event.flags.intersection(modifiers)
         if windowsUsesControl && key == 1 && (flags == [.maskControl, .maskShift] || flags == [.maskCommand, .maskShift]) {
             return event
         }
-        if switching && key == 53 {
-            switching = false
-            consumed.insert(key)
-            enqueue { WindowSwitcher.shared.cancel() }
-            return nil
-        }
-        if key == 48 && (flags == .maskAlternate || flags == [.maskAlternate, .maskShift]) {
+        if isSwitch {
             let reverse = flags.contains(.maskShift)
+            if !switching && switchPending { cancelSwitch() }
             switching = true
+            switchPending = true
             consumed.insert(key)
-            enqueue { WindowSwitcher.shared.step(reverse: reverse) }
+            enqueueSwitch { WindowSwitcher.shared.step(reverse: reverse) }
             return nil
         }
         if consumed.contains(key) { return nil }

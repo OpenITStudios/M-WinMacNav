@@ -7,7 +7,7 @@ See [architecture](docs/architecture.md), [input](docs/input-foundation.md), [sy
 
 Packaging source: `bash scripts/package-app.sh` on an authorized macOS local host, producing `.build/WinMacNav.app` with stable bundle identifier `com.openitstudios.winmacnav`. Optional `WINMACNAV_SIGN_IDENTITY` allows consistent Developer ID signing; an ad-hoc signature does not guarantee Accessibility/Input Monitoring permission persistence. Keep the app at one stable path and do not assume repeated ad-hoc rebuilding preserves macOS permissions.
 
-The Apple silicon build was packaged, installed and started on macOS 27.2.1. The installed app's keyboard event tap was confirmed active. Live end-to-end coverage of individual shortcuts remains incomplete.
+The Apple silicon build was packaged, installed and started on macOS 27.2.1. The installed app's keyboard event tap was confirmed active. That evidence applies to the earlier installed build, not the current source. Live end-to-end coverage of individual shortcuts remains incomplete. Alt+Tab now collects windows off the main run loop with a soft time budget; slow or excess windows may be omitted.
 
 Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic window/Finder/browser navigation. Finder file move: Ctrl+C then Ctrl+Shift+V. Original mapped key events are replaced, not duplicated; unmapped shortcuts remain native. The app itself leaves shortcut preferences to macOS.
 

@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Enumerate Alt+Tab windows on a single bounded worker; discard obsolete sessions and retain quick-release selection.
+- Scope Finder focus queries and messaging timeouts to the foreground Finder process instead of changing the global AX timeout.
 - Skip application lookup for ordinary typing and global shortcuts, and share mapped-event translation.
 - Recover from eligible event-tap timeouts inside the app; remove the preset agent's 20-second watchdog and forced app restart.
 - Rank windows once per entry, reuse switcher rows, and reject queued window actions after a change of foreground process.
