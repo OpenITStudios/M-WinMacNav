@@ -12,6 +12,15 @@ enum ShortcutRouter {
     private static func action(_ key: Int64, _ flags: CGEventFlags) -> ShortcutAction {
         ShortcutAction(key: key, flags: flags)
     }
+    // Interpret incoming shortcut modifiers only. Output flags are always native
+    // macOS flags; unmapped events retain their original flags.
+    static func logicalFlags(_ flags: CGEventFlags, swapped: Bool) -> CGEventFlags {
+        guard swapped else { return flags }
+        var result = flags.subtracting([.maskCommand, .maskControl])
+        if flags.contains(.maskCommand) { result.insert(.maskControl) }
+        if flags.contains(.maskControl) { result.insert(.maskCommand) }
+        return result
+    }
     // System chords do not require an application lookup.
     static func globalRoute(key: Int64, flags: CGEventFlags) -> ShortcutAction? {
         if flags == [.maskCommand, .maskShift] && key == 1 {

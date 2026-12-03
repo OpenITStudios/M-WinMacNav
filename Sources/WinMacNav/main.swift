@@ -4,6 +4,10 @@ import ApplicationServices
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine = InputEngine()
     private var item: NSStatusItem!
+    private var layoutItem: NSMenuItem!
+    private var swappedModifiers: Bool {
+        UserDefaults.standard.bool(forKey: "swappedModifiers")
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.title = "WinMacNav OFF"
@@ -11,6 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Enable keyboard mapping", action: #selector(enable), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Disable keyboard mapping", action: #selector(disable), keyEquivalent: "").target = self
+        layoutItem = menu.addItem(withTitle: "Use swapped Command and Control", action: #selector(toggleLayout), keyEquivalent: "")
+        layoutItem.target = self
+        layoutItem.state = swappedModifiers ? .on : .off
         menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open Mouse Settings", action: #selector(mouseSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Windows-like Desktop Setup", action: #selector(desktopSetup), keyEquivalent: "").target = self
@@ -44,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         catch { message("Restore failed", error.localizedDescription) }
     }
     @objc private func diagnostics() {
-        message("Diagnostics", "Accessibility: \(AXIsProcessTrusted())\nInput Monitoring: \(CGPreflightListenEventAccess())\n\(DockPreferences.plan())")
+        message("Diagnostics", "Accessibility: \(AXIsProcessTrusted())\nInput Monitoring: \(CGPreflightListenEventAccess())\nKeyboard layout: \(swappedModifiers ? "Swapped Command/Control" : "Default modifiers")\n\(DockPreferences.plan())")
     }
     @objc private func desktopSetup() {
         let alert = NSAlert()
@@ -56,6 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc private func mouseSettings() { SettingsNavigation.openMouse() }
     @objc private func dockSettings() { SettingsNavigation.openDock() }
+    @objc private func toggleLayout() {
+        // Do not mutate macOS preferences. Changing interpretation stops mapping
+        // until the user explicitly enables it again with the matching layout.
+        disable()
+        UserDefaults.standard.set(!swappedModifiers, forKey: "swappedModifiers")
+        layoutItem.state = swappedModifiers ? .on : .off
+    }
     @objc private func enable() {
         guard AXIsProcessTrusted(), CGPreflightListenEventAccess() else {
             let alert = NSAlert()
@@ -64,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.runModal()
             return
         }
-        item.button?.title = engine.start() ? "WinMacNav ON" : "WinMacNav OFF"
+        item.button?.title = engine.start(swappedModifiers: swappedModifiers) ? "WinMacNav ON" : "WinMacNav OFF"
     }
     @objc private func disable() { engine.stop(); item.button?.title = "WinMacNav OFF" }
     @objc private func quit() { engine.stop(); NSApp.terminate(nil) }

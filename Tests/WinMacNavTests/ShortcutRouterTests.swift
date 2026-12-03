@@ -32,6 +32,18 @@ final class ShortcutRouterTests: XCTestCase {
         XCTAssertNil(ShortcutRouter.route(key: 8, flags: .maskControl, bundle: "com.apple.Terminal"))
         XCTAssertNil(ShortcutRouter.route(key: 8, flags: .maskControl, bundle: nil))
     }
+    func testDefaultAndSwappedLayout() {
+        XCTAssertEqual(ShortcutRouter.logicalFlags(.maskCommand, swapped: false), .maskCommand)
+        XCTAssertEqual(ShortcutRouter.logicalFlags(.maskControl, swapped: true), .maskCommand)
+        XCTAssertEqual(ShortcutRouter.logicalFlags(.maskCommand, swapped: true), .maskControl)
+        XCTAssertEqual(ShortcutRouter.logicalFlags([.maskControl, .maskShift], swapped: true), [.maskCommand, .maskShift])
+        XCTAssertEqual(ShortcutRouter.logicalFlags([.maskCommand, .maskControl, .maskAlternate], swapped: true), [.maskCommand, .maskControl, .maskAlternate])
+        let win = ShortcutRouter.logicalFlags([.maskControl, .maskShift], swapped: true)
+        XCTAssertEqual(ShortcutRouter.globalRoute(key: 1, flags: win)?.flags, [.maskCommand, .maskControl, .maskShift])
+        let ctrl = ShortcutRouter.logicalFlags(.maskCommand, swapped: true)
+        XCTAssertEqual(ShortcutRouter.route(key: 8, flags: ctrl, bundle: "com.apple.finder")?.flags, .maskCommand)
+        XCTAssertNil(ShortcutRouter.route(key: 8, flags: ctrl, bundle: "com.apple.Terminal"))
+    }
     func testGlobalScreenshotDoesNotRequireApplication() {
         let action = ShortcutRouter.globalRoute(key: 1, flags: [.maskCommand, .maskShift])
         XCTAssertEqual(action?.key, 21)

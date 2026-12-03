@@ -3,7 +3,7 @@
 Status: daily-use source integration; native validation deferred.
 
 ## Decision
-Use one first-party Swift/AppKit menu-bar application, Apple frameworks only. No third-party runtime utilities or packages. No Windows-side changes. No custom driver, injection, private API or SIP changes. One event-driven main process is the target. The existing opt-in keyboard preset helper remains a compatibility exception: it uses saved modifier preferences, an undocumented refresh executable and a two-minute fallback scan. No new private API use is introduced. Consolidation is held because public temporary HID remapping does not preserve the existing saved per-device contract and may double-remap keys. The helper no longer supervises or restarts the main app.
+Use one first-party Swift/AppKit menu-bar application, Apple frameworks only. No third-party runtime utilities or packages. No Windows-side changes. No custom driver, injection, private API or SIP changes. One event-driven application and one executable target; no keyboard helper, HID remapping, periodic polling or private refresh executable. Native modifier settings remain user-owned. Default layout is recommended; an explicit saved app option interprets a uniform existing Command/Control swap without writing system preferences. Mixed device layouts are unsupported. See README for one-time legacy helper removal and manual preference restoration.
 
 ## Owners
 - Input: Quartz CGEventTap, explicit shortcut allowlist, modifier state and fail-open behavior. Device identity is not guaranteed by Quartz; per-device mapping is out of scope. Preserve terminal, remote and game contexts; IDE focus requires native application keybindings or verified accessibility context.

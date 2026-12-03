@@ -13,7 +13,13 @@ Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic w
 
 Finder uses native context menus. Delete and Backspace map to Move to Trash, F2 to Rename, and Enter to Open in recognized file-list focus. Ctrl+Shift+N creates a folder using Finder's native shortcut. Unknown focus passes through.
 
-When macOS has swapped Command and Control, WinMacNav uses the remapped Windows modifier for Spotlight and leaves the screenshot chord to macOS. In **System Settings → Keyboard → Keyboard Shortcuts → Screenshots**, set **Copy picture of selected area to the clipboard** to **Control+Shift+S** for that keyboard layout. When WinMacNav is closed, start it with mapping enabled for the session using `open -a WinMacNav --args --enable`. Alternatively, select **Enable keyboard mapping** from the WinMacNav menu. Both paths require Accessibility and Input Monitoring.
+## Keyboard setup
+
+Use the default macOS modifier settings (recommended). WinMacNav translates only supported shortcuts; it does not change system or per-device modifier settings. If all keyboards already have Command and Control swapped in macOS, select **Use swapped Command and Control** in the WinMacNav menu, then **Enable keyboard mapping**. The option changes incoming shortcut interpretation only, is saved locally, and does not change macOS settings. Mixed modifier layouts and arbitrary per-device remapping are not supported; use the same layout on all keyboards.
+
+Keep the native **Copy picture of selected area to the clipboard** shortcut at **Command+Control+Shift+4** in System Settings → Keyboard → Keyboard Shortcuts → Screenshots. WinMacNav translates Win+Shift+S to this chord in either layout. Other unmapped input is passed through according to the actual macOS layout.
+
+When WinMacNav is closed, start it with mapping enabled using `open -a WinMacNav --args --enable`, or select **Enable keyboard mapping** from the menu. Both paths require Accessibility and Input Monitoring.
 
 Windows-like Desktop Setup provides native settings guidance for menu bar auto-hide, Stage Manager and Hot Corners. Existing Dock backup/restore covers only the six app-managed Dock keys; manual settings must be restored manually.
 
@@ -30,22 +36,20 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$label.plist"
 
 To disable automatic launching, unload it with `launchctl bootout "gui/$(id -u)/com.openitstudios.winmacnav.autostart"` and move its plist out of `~/Library/LaunchAgents`. The agent was verified on macOS 27.2.1 by stopping WinMacNav and observing it restart with its keyboard event tap active.
 
-### Use the same keyboard preset on every device
+The main app owns event-tap recovery. It makes one recovery attempt per 30-second cooldown after a timeout only when no mapped key sequence is active and permissions remain available. Explicit disable and other failures stay off until manually enabled (within the running app). The launchd job still launches with `--enable` after process exit or login.
 
-The optional keyboard-preset agent applies the same Win/Command ↔ Control swap to both sides of every connected keyboard, including built-in keyboards. macOS stores these settings per device. The agent applies one shared preset to new devices at login and on connection, with a two-minute fallback scan. Enabling this policy replaces existing modifier remaps for connected keyboards. The agent does not read keystrokes.
+### Migrate an existing keyboard preset installation
 
-Set **Copy picture of selected area to the clipboard** to **Control+Shift+S** in macOS as described above. Keep the WinMacNav autostart agent enabled. Then install the keyboard-preset agent from the checkout:
-
-```sh
-bash scripts/install-keyboard-preset.sh
-```
-
-The main app now owns event-tap recovery. It makes one recovery attempt per 30-second cooldown after a timeout only when no mapped key sequence is active and permissions remain available. Explicit disable and other failures stay off until manually enabled (within the running app). The preset agent no longer checks or restarts the main app. The existing launchd job still launches with `--enable` after process exit or login.
-
-The preset helper is retained for compatibility with saved per-device settings. Its existing private `activateSettings` executable is a known exception to the public-API target, not a supported public API. Apple’s public HID remapping is temporary and can overlap saved modifier settings; migration is held until an equivalent reversible approach is established. Do not layer a new HID remap over the saved preset.
+Before replacing an installed older build, stop keyboard mapping and remove the retired helper using this explicit one-time command:
 
 ```sh
-bash scripts/install-keyboard-preset.sh --uninstall
+bash scripts/remove-legacy-keyboard-preset.sh
 ```
 
-Uninstalling stops the preset policy and fallback scan. To undo the saved modifier swaps, use **Restore Defaults** in **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** for the affected keyboards.
+This unloads only the old keyboard-preset LaunchAgent and removes its installed plist and executable. It does not touch the main autostart job, app bundle, Dock backup, or modifier preferences.
+
+For the recommended default layout, restore the intended Command and Control mappings in **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** for each previously configured keyboard (use Restore Defaults only if you want to reset all its modifier mappings). The old helper did not back up previous remaps, so exact pre-preset restoration is not possible automatically. Alternatively, retain the existing uniform swapped layout and select **Use swapped Command and Control** in the new app before enabling mapping.
+
+In either case restore the native screenshot-to-clipboard chord to **Command+Control+Shift+4**; the older setup used Control+Shift+S. Preserve any unrelated custom shortcuts. Do not install the retired helper alongside the new app. New installations need no migration or keyboard agent.
+
+The current package builds only WinMacNav. Migration, shortcut behavior, and resource usage are not native-verified at this revision.

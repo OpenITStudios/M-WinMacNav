@@ -5,7 +5,7 @@ import ApplicationServices
 // Quartz does not establish physical device identity; this is not device-specific.
 final class InputEngine {
     private var winCandidate: Int64?
-    private var windowsUsesControl = false
+    private var swappedModifiers = false
     private var generation = 0
     private var enabled = false
     private var lastRecovery: TimeInterval = -.infinity
@@ -38,10 +38,10 @@ final class InputEngine {
     private var source: CFRunLoopSource?
     private var mapped: [Int64: (flags: CGEventFlags, key: Int64)] = [:]
     private let modifiers: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift]
-    func start() -> Bool {
+    func start(swappedModifiers: Bool) -> Bool {
         if let tap, CGEvent.tapIsEnabled(tap: tap) { return true }
         stop()
-        windowsUsesControl = Self.hasSwappedCommandAndControl()
+        self.swappedModifiers = swappedModifiers
         let mask = (CGEventMask(1) << CGEventType.leftMouseDown.rawValue) | (CGEventMask(1) << CGEventType.rightMouseDown.rawValue) | (CGEventMask(1) << CGEventType.otherMouseDown.rawValue) | (CGEventMask(1) << CGEventType.flagsChanged.rawValue) | (CGEventMask(1) << CGEventType.keyDown.rawValue) | (CGEventMask(1) << CGEventType.keyUp.rawValue)
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
@@ -83,23 +83,6 @@ final class InputEngine {
         event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
         return event
     }
-    private static func hasSwappedCommandAndControl() -> Bool {
-        let preferences = CFPreferencesCopyMultiple(nil, kCFPreferencesAnyApplication,
-                                                     kCFPreferencesCurrentUser, kCFPreferencesCurrentHost) as? [String: Any]
-        let leftCommand: UInt64 = 0x7000000E3
-        let leftControl: UInt64 = 0x7000000E0
-        return preferences?.contains { key, value in
-            guard key.hasPrefix("com.apple.keyboard.modifiermapping."),
-                  let mappings = value as? [[String: NSNumber]] else { return false }
-            func maps(_ source: UInt64, to destination: UInt64) -> Bool {
-                mappings.contains {
-                    $0["HIDKeyboardModifierMappingSrc"]?.uint64Value == source &&
-                    $0["HIDKeyboardModifierMappingDst"]?.uint64Value == destination
-                }
-            }
-            return maps(leftCommand, to: leftControl) && maps(leftControl, to: leftCommand)
-        } ?? false
-    }
     private func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             guard enabled else { return event }
@@ -129,18 +112,18 @@ final class InputEngine {
         }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged {
-            let flags = event.flags.intersection(modifiers)
+            let flags = ShortcutRouter.logicalFlags(event.flags.intersection(modifiers), swapped: swappedModifiers)
             if switching && !flags.contains(.maskAlternate) {
                 switching = false
                 enqueueSwitch { WindowSwitcher.shared.commit() }
             }
-            let windowsFlag: CGEventFlags = windowsUsesControl ? .maskControl : .maskCommand
-            let windowsKey = key == 55 || key == 54 || (windowsUsesControl && (key == 59 || key == 62))
+            // macOS may report the physical or remapped modifier keycode.
+            let windowsKey = key == 55 || key == 54 || (swappedModifiers && (key == 59 || key == 62))
             if flags.isEmpty && winCandidate == key {
                 winCandidate = nil
                 enqueue { SystemActions.spotlight() }
             } else {
-                winCandidate = windowsKey && flags == windowsFlag && winCandidate == nil ? key : nil
+                winCandidate = windowsKey && flags == .maskCommand && winCandidate == nil ? key : nil
             }
             return event
         }
@@ -151,7 +134,7 @@ final class InputEngine {
             return event
         }
         guard type == .keyDown else { return event }
-        let flags = event.flags.intersection(modifiers)
+        let flags = ShortcutRouter.logicalFlags(event.flags.intersection(modifiers), swapped: swappedModifiers)
         let isSwitch = key == 48 && (flags == .maskAlternate || flags == [.maskAlternate, .maskShift])
         if !isSwitch && switchPending {
             let swallowEscape = key == 53 && (switching || WindowSwitcher.shared.hasSession)
@@ -169,9 +152,6 @@ final class InputEngine {
         }
         // A repeated key that began before enable must not start a new action.
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && !consumed.contains(key) {
-            return event
-        }
-        if windowsUsesControl && key == 1 && (flags == [.maskControl, .maskShift] || flags == [.maskCommand, .maskShift]) {
             return event
         }
         if isSwitch {
