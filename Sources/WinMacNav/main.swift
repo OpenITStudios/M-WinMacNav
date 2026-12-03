@@ -85,7 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.runModal()
             return
         }
-        quickInformation.setMappingEnabled(engine.start(swappedModifiers: swappedModifiers))
+        let started = engine.start(swappedModifiers: swappedModifiers)
+        quickInformation.setMappingEnabled(started)
+        if !started { message("Keyboard mapping unavailable", "The event tap could not be started. Mapping remains off. Check permissions and try again.") }
     }
     @objc private func disable() {
         resumeMapping = false
@@ -123,11 +125,24 @@ func acquireInstanceLock() -> Int32? {
     let directory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/WinMacNav", isDirectory: true)
     do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
-    catch { return nil }
+    catch {
+        fputs("WinMacNav: cannot create instance lock directory: \(error.localizedDescription)\n", stderr)
+        exit(EXIT_FAILURE)
+    }
     let path = directory.appendingPathComponent("instance.lock").path
     let descriptor = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
-    guard descriptor >= 0 else { return nil }
-    guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { close(descriptor); return nil }
+    guard descriptor >= 0 else {
+        perror("WinMacNav: open instance lock")
+        exit(EXIT_FAILURE)
+    }
+    if flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+        let reason = errno
+        close(descriptor)
+        if reason == EWOULDBLOCK { return nil }
+        errno = reason
+        perror("WinMacNav: acquire instance lock")
+        exit(EXIT_FAILURE)
+    }
     return descriptor
 }
 guard let instanceLock = acquireInstanceLock() else { exit(EXIT_SUCCESS) }

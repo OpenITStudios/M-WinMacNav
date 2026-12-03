@@ -22,6 +22,10 @@ enum ShortcutRouter {
         if flags.contains(.maskControl) { result.insert(.maskCommand) }
         return result
     }
+    // A held key cannot keep executing its old shortcut after modifiers change.
+    static func permitsRepeat(repeatable: Bool, original: CGEventFlags, current: CGEventFlags) -> Bool {
+        repeatable && original == current
+    }
     // System chords do not require an application lookup.
     static func globalRoute(key: Int64, flags: CGEventFlags) -> ShortcutAction? {
         if flags == [.maskCommand, .maskShift] && key == 1 {
@@ -69,10 +73,13 @@ enum ShortcutRouter {
         }
         if browsers.contains(bundle) {
             if flags == .maskControl && [17, 13, 45, 37, 15, 24, 27, 29].contains(key) {
-                return action(key, .maskCommand)
+                // Opening/closing tabs or windows and reload are one-shot.
+                return ShortcutAction(key: key, flags: .maskCommand, repeats: ![17, 13, 45, 15].contains(key))
             }
-            if flags == [.maskControl, .maskShift] && key == 17 { return action(key, [.maskCommand, .maskShift]) }
-            if flags == [] && key == 96 { return action(15, .maskCommand) }
+            if flags == [.maskControl, .maskShift] && key == 17 {
+                return ShortcutAction(key: key, flags: [.maskCommand, .maskShift], repeats: false)
+            }
+            if flags == [] && key == 96 { return ShortcutAction(key: 15, flags: .maskCommand, repeats: false) }
             if flags == .maskAlternate && (key == 123 || key == 124) { return action(key == 123 ? 33 : 30, .maskCommand) }
         }
         return nil

@@ -37,7 +37,7 @@ final class InputEngine {
     private var consumed = Set<Int64>()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
-    private var mapped: [Int64: (flags: CGEventFlags, key: Int64, repeats: Bool, pid: pid_t?)] = [:]
+    private var mapped: [Int64: (flags: CGEventFlags, key: Int64, repeats: Bool, pid: pid_t?, inputFlags: CGEventFlags)] = [:]
     private let modifiers: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift]
     func start(swappedModifiers: Bool) -> Bool {
         if enabled, let tap, CGEvent.tapIsEnabled(tap: tap) { return true }
@@ -86,7 +86,8 @@ final class InputEngine {
     }
     private func translate(_ action: ShortcutAction, key: Int64, event: CGEvent, pid: pid_t? = nil) -> CGEvent {
         let flags = event.flags.subtracting(modifiers).union(action.flags)
-        mapped[key] = (flags, action.key, action.repeats, pid)
+        let inputFlags = ShortcutRouter.logicalFlags(event.flags.intersection(modifiers), swapped: swappedModifiers)
+        mapped[key] = (flags, action.key, action.repeats, pid, inputFlags)
         event.flags = flags
         event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
         return event
@@ -153,7 +154,8 @@ final class InputEngine {
             }
         }
         if let mapping = mapped[key] {
-            guard mapping.repeats else { return nil }
+            guard ShortcutRouter.permitsRepeat(repeatable: mapping.repeats,
+                                               original: mapping.inputFlags, current: flags) else { return nil }
             if let pid = mapping.pid, NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { return nil }
             event.flags = mapping.flags
             event.setIntegerValueField(.keyboardEventKeycode, value: mapping.key)

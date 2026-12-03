@@ -44,10 +44,20 @@ final class ShortcutRouterTests: XCTestCase {
         XCTAssertEqual(ShortcutRouter.route(key: 8, flags: ctrl, bundle: "com.apple.finder")?.flags, .maskCommand)
         XCTAssertNil(ShortcutRouter.route(key: 8, flags: ctrl, bundle: "com.apple.Terminal"))
     }
+    func testRepeatRequiresOriginalModifiers() {
+        XCTAssertTrue(ShortcutRouter.permitsRepeat(repeatable: true, original: .maskControl, current: .maskControl))
+        XCTAssertFalse(ShortcutRouter.permitsRepeat(repeatable: true, original: .maskControl, current: []))
+        XCTAssertFalse(ShortcutRouter.permitsRepeat(repeatable: true, original: .maskControl, current: [.maskControl, .maskShift]))
+        XCTAssertFalse(ShortcutRouter.permitsRepeat(repeatable: false, original: .maskControl, current: .maskControl))
+    }
+
     func testOneShotRoutes() {
         XCTAssertEqual(ShortcutRouter.globalRoute(key: 37, flags: .maskCommand)?.repeats, false)
         XCTAssertEqual(ShortcutRouter.route(key: 45, flags: [.maskControl, .maskShift], bundle: "com.apple.finder")?.repeats, false)
         XCTAssertEqual(ShortcutRouter.route(key: 123, flags: .maskControl, bundle: "com.apple.TextEdit")?.repeats, true)
+        XCTAssertEqual(ShortcutRouter.route(key: 13, flags: .maskControl, bundle: "com.apple.Safari")?.repeats, false)
+        XCTAssertEqual(ShortcutRouter.route(key: 17, flags: [.maskControl, .maskShift], bundle: "com.google.Chrome")?.repeats, false)
+        XCTAssertEqual(ShortcutRouter.route(key: 24, flags: .maskControl, bundle: "org.mozilla.firefox")?.repeats, true)
     }
 
     func testGlobalScreenshotDoesNotRequireApplication() {

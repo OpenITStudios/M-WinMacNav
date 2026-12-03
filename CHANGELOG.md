@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Guard mapped repeats against changed modifiers and repeated browser tab/window actions; report startup failures and prepare a rollback-safe local validation checklist.
 - Stabilize indicator color recovery, avoid skipping the first available window when the focused window is omitted, and prune window references on application exit.
 - Guard single instance, preserve intentional Quit, pause sampling on sleep and resume eligible mapping on wake; keep the menu bar visible in desktop guidance.
 - Separate bounded RAM and temperature sampling, and escalate RAM colors on public memory pressure notifications.

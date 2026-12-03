@@ -3,6 +3,8 @@
 First-party Windows-like daily navigation for macOS using Swift and Apple frameworks. A narrowly scoped read-only CPU sensor adapter is the sole undocumented API exception. No third-party runtime utilities or packages. Native titlebar controls remain unchanged.
 
 ## Source development
+For the prepared, non-destructive macOS validation sequence and acceptance checklist, see [Local validation](docs/local-validation.md).
+
 See [architecture](docs/architecture.md), [input](docs/input-foundation.md), [system navigation](docs/system-navigation.md), [window actions](docs/window-engine.md), [switcher](docs/window-switcher.md), [Finder](docs/finder-clipboard.md) and [settings](docs/settings.md).
 
 Packaging source: `bash scripts/package-app.sh` on an authorized macOS local host, producing `.build/WinMacNav.app` with stable bundle identifier `com.openitstudios.winmacnav`. Optional `WINMACNAV_SIGN_IDENTITY` allows consistent Developer ID signing; an ad-hoc signature does not guarantee Accessibility/Input Monitoring permission persistence. Keep the app at one stable path and do not assume repeated ad-hoc rebuilding preserves macOS permissions.
