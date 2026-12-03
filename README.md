@@ -15,7 +15,7 @@ Finder uses native context menus. Delete and Backspace map to Move to Trash, F2 
 
 ## Quick Information
 
-The existing menu bar item automatically displays only CPU temperature and estimated available RAM in decimal GB. Keyboard mapping state remains in the tooltip. No configuration, extra permissions, helper process, graph or history. It refreshes every five seconds on one utility worker, even when keyboard mapping is off.
+The existing menu bar item automatically displays a native thermometer icon, CPU temperature and estimated available RAM in decimal GB. Keyboard mapping state remains in the tooltip. No configuration, extra permissions, helper process, graph or history. It refreshes every ten seconds (two-second timer tolerance) on one utility worker, even when keyboard mapping is off. The icon and font are reused; the attributed title is rebuilt only when the rounded values or their colors change.
 
 CPU uses the hottest recognized Apple Silicon pACC/eACC sensor through a narrowly isolated, read-only undocumented IOHID adapter inspired by [Hot](https://github.com/macmade/Hot). Unknown sensors, Intel, or missing symbols display N/A; public thermal state remains available in the tooltip. Green/orange/red are display hints (75°C / 90°C, or OS thermal state), not hardware safety limits. RAM uses Mach VM statistics; the estimate excludes swap and is not Activity Monitor memory pressure. Orange below 20% available, red below 10%; unavailable data is neutral unless the OS reports thermal stress. The tooltip identifies the values and mapping state. No sensor history or external transmission. Current native compatibility and overhead are not measured.
 

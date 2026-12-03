@@ -79,18 +79,30 @@ final class QuickInformation {
 
     private weak var button: NSStatusBarButton?
     private var timer: Timer?
-    private let worker = DispatchQueue(label: "WinMacNav.quick-information", qos: .utility)
+    private let worker = DispatchQueue(label: "WinMacNav.quick-information", qos: .utility, autoreleaseFrequency: .workItem)
     private var pendingSince: TimeInterval?
     private var sample: Sample?
     private var mappingEnabled = false
-    private var lastTitle: NSAttributedString?
+    private struct Display: Equatable {
+        let temperature: String
+        let ram: String
+        let temperatureLevel: Level
+        let ramLevel: Level
+    }
+    private var lastDisplay: Display?
+    private let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
 
     func start(button: NSStatusBarButton?) {
         self.button = button
         guard timer == nil else { return }
+        // One native template symbol, loaded once for the lifetime of the display.
+        button?.image = NSImage(systemSymbolName: "thermometer", accessibilityDescription: "CPU temperature")
+        button?.image?.isTemplate = true
+        button?.imagePosition = .imageLeft
+        lastDisplay = nil
         render()
-        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
-        timer.tolerance = 1
+        let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in self?.refresh() }
+        timer.tolerance = 2
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
         refresh()
@@ -111,7 +123,7 @@ final class QuickInformation {
         let now = ProcessInfo.processInfo.systemUptime
         if let pendingSince {
             // A stalled sensor must not create a backlog or show stale values.
-            if now - pendingSince >= 10, sample != nil {
+            if now - pendingSince >= 20, sample != nil {
                 sample = nil
                 render()
             }
@@ -138,18 +150,18 @@ final class QuickInformation {
         let cpu = temperature.map { String(format: "%.0f°C", $0) } ?? "N/A"
         let ram = memory.map { String(format: "%.1f GB", $0.available / 1e9) } ?? "N/A"
         let cpuLevel = thermal.map { Self.temperatureLevel(temperature, thermal: $0) } ?? .unavailable
-        let title = NSMutableAttributedString(string: "")
-        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        func append(_ value: String, _ color: NSColor) {
-            title.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
-        }
-        append("CPU ", .labelColor)
-        append(cpu, cpuLevel.color)
-        append("  RAM ", .labelColor)
-        append(ram, (memory?.level ?? .unavailable).color)
-        if lastTitle?.isEqual(to: title) != true {
+        let display = Display(temperature: cpu, ram: ram, temperatureLevel: cpuLevel,
+                              ramLevel: memory?.level ?? .unavailable)
+        if lastDisplay != display {
+            let title = NSMutableAttributedString(string: "")
+            func append(_ value: String, _ color: NSColor) {
+                title.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
+            }
+            append(cpu, cpuLevel.color)
+            append("  RAM ", .labelColor)
+            append(ram, display.ramLevel.color)
             button.attributedTitle = title
-            lastTitle = title.copy() as? NSAttributedString
+            lastDisplay = display
         }
         let thermalName: String
         switch thermal {
@@ -161,7 +173,9 @@ final class QuickInformation {
         }
         let capacity = memory.map { String(format: "%.1f GB", $0.total / 1e9) } ?? "N/A"
         let detail = "CPU: \(cpu) (hottest recognized sensor) | Thermal state: \(thermalName) | Estimated available RAM: \(ram) of \(capacity) | Keyboard mapping: \(mappingEnabled ? "ON" : "OFF")"
-        if button.toolTip != detail { button.toolTip = detail }
-        button.setAccessibilityLabel(detail)
+        if button.toolTip != detail {
+            button.toolTip = detail
+            button.setAccessibilityLabel(detail)
+        }
     }
 }
