@@ -85,17 +85,14 @@ final class QuickInformation {
     private var mappingEnabled = false
     struct Indicator: Equatable {
         let level: Level
-        let snapshot: String?
+        let value: Double?
 
-        // Preserve the last displayed number within a level. A change in data
-        // availability must still be displayed, even if the color is unchanged.
-        static func update(previous: Indicator?, level: Level, value: Double?,
-                           format: (Double) -> String) -> Indicator {
-            if let previous, previous.level == level,
-               (previous.snapshot != nil) == (value != nil) {
-                return previous
+        // Compare rounded numeric values before allocating display strings.
+        init(level: Level, value: Double?, scale: Double = 1) {
+            self.level = level
+            self.value = value.flatMap {
+                $0.isFinite ? ($0 * scale).rounded() / scale : nil
             }
-            return Indicator(level: level, snapshot: value.map(format))
         }
     }
     private struct Display: Equatable {
@@ -217,21 +214,15 @@ final class QuickInformation {
             Self.temperatureLevel(temperature, thermal: $0, previous: lastDisplay?.temperature.level)
         } ?? .unavailable
         let display = Display(
-            temperature: Indicator.update(previous: lastDisplay?.temperature,
-                                          level: cpuLevel, value: temperature) {
-                String(format: "%.0f°C", $0)
-            },
-            ram: Indicator.update(previous: lastDisplay?.ram,
-                                  level: Self.memoryLevel(capacityLevel, pressure: pressure),
-                                  value: memory?.available) {
-                String(format: "%.1f GB", $0 / 1e9)
-            }
+            temperature: Indicator(level: cpuLevel, value: temperature),
+            ram: Indicator(level: Self.memoryLevel(capacityLevel, pressure: pressure),
+                           value: memory.map { $0.available / 1e9 }, scale: 10)
         )
         let changed = lastDisplay != display
         guard changed || lastThermal != thermal || lastPressure != pressure ||
               lastMappingEnabled != mappingEnabled else { return }
-        let cpu = display.temperature.snapshot ?? "N/A"
-        let ram = display.ram.snapshot ?? "N/A"
+        let cpu = display.temperature.value.map { String(format: "%.0f°C", $0) } ?? "N/A"
+        let ram = display.ram.value.map { String(format: "%.1f GB", $0) } ?? "N/A"
         if changed {
             let title = NSMutableAttributedString(string: "")
             func append(_ value: String, _ color: NSColor) {
@@ -255,7 +246,7 @@ final class QuickInformation {
         lastThermal = thermal
         lastPressure = pressure
         lastMappingEnabled = mappingEnabled
-        let detail = "Numbers are snapshots at each indicator's last level or availability change (not live readings). CPU: \(cpu) (hottest recognized sensor) | Thermal state: \(thermalName) | Estimated available RAM: \(ram) of \(capacity) | Memory pressure: \(pressure == .critical ? "Critical" : pressure == .warning ? "Warning" : "No warning observed") | Keyboard mapping: \(mappingEnabled ? "ON" : "OFF")"
+        let detail = "CPU: \(cpu) (hottest recognized sensor) | Thermal state: \(thermalName) | Estimated available RAM: \(ram) of \(capacity) | Memory pressure: \(pressure == .critical ? "Critical" : pressure == .warning ? "Warning" : "No warning observed") | Keyboard mapping: \(mappingEnabled ? "ON" : "OFF")"
         if button.toolTip != detail {
             button.toolTip = detail
             button.setAccessibilityLabel(detail)

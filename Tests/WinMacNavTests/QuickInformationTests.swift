@@ -34,29 +34,19 @@ final class QuickInformationTests: XCTestCase {
         XCTAssertEqual(QuickInformation.temperatureLevel(72, thermal: .nominal, previous: .warning), .normal)
     }
 
-    func testIndicatorOnlyFormatsOnLevelOrAvailabilityChange() {
+    func testIndicatorComparesRoundedValueAndLevel() {
         typealias Indicator = QuickInformation.Indicator
-        var calls = 0
-        func format(_ value: Double) -> String {
-            calls += 1
-            return String(Int(value))
-        }
-        let first = Indicator.update(previous: nil, level: .normal, value: 47, format: format)
-        let same = Indicator.update(previous: first, level: .normal, value: 60, format: format)
-        XCTAssertEqual(first, same)
-        XCTAssertEqual(same.snapshot, "47")
-        XCTAssertEqual(calls, 1)
-        let warning = Indicator.update(previous: same, level: .warning, value: 78, format: format)
-        XCTAssertEqual(warning.snapshot, "78")
-        let critical = Indicator.update(previous: warning, level: .critical, value: 94, format: format)
-        XCTAssertEqual(critical.snapshot, "94")
-        let missing = Indicator.update(previous: critical, level: .critical, value: nil, format: format)
-        XCTAssertNil(missing.snapshot)
-        let recovered = Indicator.update(previous: missing, level: .critical, value: 93, format: format)
-        XCTAssertEqual(recovered.snapshot, "93")
-        let normal = Indicator.update(previous: recovered, level: .normal, value: 55, format: format)
-        XCTAssertEqual(normal.snapshot, "55")
-        XCTAssertEqual(calls, 5)
+        let first = Indicator(level: .normal, value: 47.1)
+        XCTAssertEqual(first, Indicator(level: .normal, value: 47.4))
+        XCTAssertNotEqual(first, Indicator(level: .normal, value: 48))
+        XCTAssertNotEqual(first, Indicator(level: .warning, value: 47.1))
+        XCTAssertNotEqual(first, Indicator(level: .normal, value: nil))
+        XCTAssertEqual(Indicator(level: .normal, value: 6.21, scale: 10),
+                       Indicator(level: .normal, value: 6.24, scale: 10))
+        XCTAssertNotEqual(Indicator(level: .normal, value: 6.21, scale: 10),
+                          Indicator(level: .normal, value: 6.31, scale: 10))
+        XCTAssertEqual(Indicator(level: .unavailable, value: .nan),
+                       Indicator(level: .unavailable, value: nil))
     }
 
     func testColorBoundaries() {
