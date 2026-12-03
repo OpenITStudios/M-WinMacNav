@@ -44,9 +44,16 @@ final class ShortcutRouterTests: XCTestCase {
         XCTAssertEqual(ShortcutRouter.route(key: 8, flags: ctrl, bundle: "com.apple.finder")?.flags, .maskCommand)
         XCTAssertNil(ShortcutRouter.route(key: 8, flags: ctrl, bundle: "com.apple.Terminal"))
     }
+    func testOneShotRoutes() {
+        XCTAssertEqual(ShortcutRouter.globalRoute(key: 37, flags: .maskCommand)?.repeats, false)
+        XCTAssertEqual(ShortcutRouter.route(key: 45, flags: [.maskControl, .maskShift], bundle: "com.apple.finder")?.repeats, false)
+        XCTAssertEqual(ShortcutRouter.route(key: 123, flags: .maskControl, bundle: "com.apple.TextEdit")?.repeats, true)
+    }
+
     func testGlobalScreenshotDoesNotRequireApplication() {
         let action = ShortcutRouter.globalRoute(key: 1, flags: [.maskCommand, .maskShift])
         XCTAssertEqual(action?.key, 21)
+        XCTAssertEqual(action?.repeats, false)
         XCTAssertEqual(action?.flags, [.maskCommand, .maskControl, .maskShift])
     }
 }

@@ -15,7 +15,9 @@ enum FinderNavigation {
         guard AXUIElementGetPid(focus, &pid) == .success,
               pid == app.processIdentifier else { return false }
         var element = focus
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.06
         for _ in 0..<4 {
+            guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
             // Timeout applies to this AX reference only, not the whole process.
             AXUIElementSetMessagingTimeout(element, 0.02)
             var role: CFTypeRef?
@@ -26,7 +28,8 @@ enum FinderNavigation {
             }
             guard ["AXRow", "AXCell", "AXImage", "AXStaticText"].contains(name) else { return false }
             var parent: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success,
+            guard ProcessInfo.processInfo.systemUptime < deadline,
+                  AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success,
                   let parent, CFGetTypeID(parent) == AXUIElementGetTypeID() else { return false }
             element = parent as! AXUIElement
         }
@@ -36,13 +39,13 @@ enum FinderNavigation {
     static func route(key: Int64, flags: CGEventFlags) -> ShortcutAction? {
         if flags == [.maskControl, .maskShift] && key == 9 {
             guard fileFocus() else { return nil }
-            return ShortcutAction(key: 9, flags: [.maskAlternate, .maskCommand])
+            return ShortcutAction(key: 9, flags: [.maskAlternate, .maskCommand], repeats: false)
         }
         guard flags.isEmpty, [36, 120, 117, 51].contains(key), fileFocus() else { return nil }
         switch key {
-        case 36: return ShortcutAction(key: 31, flags: .maskCommand)
-        case 120: return ShortcutAction(key: 36, flags: [])
-        case 117, 51: return ShortcutAction(key: 51, flags: .maskCommand)
+        case 36: return ShortcutAction(key: 31, flags: .maskCommand, repeats: false)
+        case 120: return ShortcutAction(key: 36, flags: [], repeats: false)
+        case 117, 51: return ShortcutAction(key: 51, flags: .maskCommand, repeats: false)
         default: return nil
         }
     }

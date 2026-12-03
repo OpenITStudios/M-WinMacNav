@@ -9,6 +9,13 @@ enum SystemActions {
             event.post(tap: .cghidEventTap)
         }
     }
+    static func releaseKey(_ key: Int64, flags: CGEventFlags) {
+        guard let source = CGEventSource(stateID: .privateState),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(truncatingIfNeeded: key), keyDown: false) else { return }
+        up.flags = flags
+        up.setIntegerValueField(.eventSourceUserData, value: eventMarker)
+        up.post(tap: .cghidEventTap)
+    }
     static func spotlight() {
         guard let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: true),

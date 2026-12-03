@@ -16,6 +16,13 @@ final class QuickInformationTests: XCTestCase {
             anonymous: 0, wired: 0, compressed: 0, purgeable: 0))
     }
 
+    func testPressureCanEscalateCapacityColor() {
+        XCTAssertEqual(QuickInformation.memoryLevel(.normal, pressure: .warning), .warning)
+        XCTAssertEqual(QuickInformation.memoryLevel(.normal, pressure: .critical), .critical)
+        XCTAssertEqual(QuickInformation.memoryLevel(.critical, pressure: .normal), .critical)
+        XCTAssertEqual(QuickInformation.memoryLevel(nil, pressure: .normal), .unavailable)
+    }
+
     func testColorBoundaries() {
         XCTAssertEqual(QuickInformation.Memory(available: 20, total: 100).level, .normal)
         XCTAssertEqual(QuickInformation.Memory(available: 10, total: 100).level, .warning)

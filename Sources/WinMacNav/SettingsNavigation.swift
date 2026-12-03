@@ -3,7 +3,7 @@ import AppKit
 enum SettingsNavigation {
     static let desktopGuide = """
     Desktop & Dock: position Bottom, auto-hide Off, magnification Off, recent apps Off, minimize into application icon On, Scale effect.
-    Menu Bar (or Control Center / Desktop & Dock, depending on macOS): automatically hide and show the menu bar — Always.
+    Menu Bar (or Control Center / Desktop & Dock, depending on macOS): automatically hide and show the menu bar — Never (to keep Quick Information visible).
     Stage Manager: Off. Hot Corners: set each corner to —.
     Record your previous manual settings before changing them. Restore Dock settings only restores the six preferences applied by WinMacNav.
     """

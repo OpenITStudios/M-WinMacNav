@@ -3,6 +3,7 @@ import ApplicationServices
 struct ShortcutAction {
     let key: Int64
     let flags: CGEventFlags
+    var repeats: Bool = true
 }
 
 enum ShortcutRouter {
@@ -24,11 +25,11 @@ enum ShortcutRouter {
     // System chords do not require an application lookup.
     static func globalRoute(key: Int64, flags: CGEventFlags) -> ShortcutAction? {
         if flags == [.maskCommand, .maskShift] && key == 1 {
-            return action(21, [.maskCommand, .maskControl, .maskShift])
+            return ShortcutAction(key: 21, flags: [.maskCommand, .maskControl, .maskShift], repeats: false)
         }
-        if flags == .maskCommand && key == 1 { return action(49, .maskCommand) }
-        if flags == .maskCommand && key == 37 { return action(12, [.maskCommand, .maskControl]) }
-        if flags == .maskCommand && key == 48 { return action(126, .maskControl) }
+        if flags == .maskCommand && key == 1 { return ShortcutAction(key: 49, flags: .maskCommand, repeats: false) }
+        if flags == .maskCommand && key == 37 { return ShortcutAction(key: 12, flags: [.maskCommand, .maskControl], repeats: false) }
+        if flags == .maskCommand && key == 48 { return ShortcutAction(key: 126, flags: .maskControl, repeats: false) }
         return nil
     }
     // Conservative fast path: plain typing and unrelated chords need no app lookup.
@@ -46,7 +47,7 @@ enum ShortcutRouter {
         if bundle == "com.apple.finder" {
             if flags == .maskControl && key == 7 { return nil }
             if flags == .maskControl && key == 37 { return action(5, [.maskCommand, .maskShift]) }
-            if flags == [.maskControl, .maskShift] && key == 45 { return action(45, [.maskCommand, .maskShift]) }
+            if flags == [.maskControl, .maskShift] && key == 45 { return ShortcutAction(key: 45, flags: [.maskCommand, .maskShift], repeats: false) }
             if flags == .maskAlternate && key == 126 { return action(126, .maskCommand) }
             if flags == .maskAlternate && (key == 123 || key == 124) { return action(key == 123 ? 33 : 30, .maskCommand) }
         }

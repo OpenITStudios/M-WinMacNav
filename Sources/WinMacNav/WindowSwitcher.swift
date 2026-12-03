@@ -97,6 +97,13 @@ final class WindowSwitcher {
     private func startCollectionIfNeeded() {
         guard !collectionInFlight, let token = session, let front = requestedFront, entries.isEmpty else { return }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front else { cancel(); return }
+        var appRanks: [pid_t: Int] = [:]
+        for (rank, window) in recent.enumerated() {
+            var pid: pid_t = 0
+            if AXUIElementGetPid(window, &pid) == .success, appRanks[pid] == nil {
+                appRanks[pid] = rank
+            }
+        }
         let apps = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular && !$0.isTerminated
         }.map {
@@ -104,7 +111,8 @@ final class WindowSwitcher {
         }.sorted { a, b in
             if a.pid == front { return b.pid != front }
             if b.pid == front { return false }
-            return a.pid < b.pid
+            let ar = appRanks[a.pid] ?? Int.max, br = appRanks[b.pid] ?? Int.max
+            return ar == br ? a.pid < b.pid : ar < br
         }
         collectionInFlight = true
         collectionQueue.async { [weak self] in
@@ -244,11 +252,14 @@ final class WindowSwitcher {
         let entry = entries[index]
         cancel()
         guard !entry.app.isTerminated else { return }
-        AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        AXUIElementSetMessagingTimeout(entry.window, 0.05)
+        if Self.attribute(entry.window, kAXMinimizedAttribute) as? Bool == true {
+            guard AXUIElementSetAttributeValue(entry.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success else { return }
+        }
+        guard entry.app.activate(options: []) else { return }
+        guard AXUIElementPerformAction(entry.window, kAXRaiseAction as CFString) == .success else { return }
+        _ = AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)
         remember(entry.window)
-        entry.app.activate(options: [])
-        AXUIElementPerformAction(entry.window, kAXRaiseAction as CFString)
-        AXUIElementSetAttributeValue(entry.window, kAXMainAttribute as CFString, kCFBooleanTrue)
     }
     func cancel() {
         session = nil

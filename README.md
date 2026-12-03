@@ -15,9 +15,9 @@ Finder uses native context menus. Delete and Backspace map to Move to Trash, F2 
 
 ## Quick Information
 
-The existing menu bar item automatically displays a native thermometer icon, CPU temperature and estimated available RAM in decimal GB. Keyboard mapping state remains in the tooltip. No configuration, extra permissions, helper process, graph or history. It refreshes every five seconds (one-second timer tolerance) on one utility worker, even when keyboard mapping is off. The icon and font are reused; the attributed title is rebuilt only when the rounded values or their colors change.
+The existing menu bar item automatically displays a native thermometer icon, CPU temperature and estimated available RAM in decimal GB. Keyboard mapping state remains in the tooltip. No configuration, extra permissions, helper process, graph or history. It refreshes every five seconds (one-second timer tolerance) using separate bounded utility work items for RAM and temperature, even when keyboard mapping is off. Sampling pauses during sleep and resumes on wake; a stalled temperature read cannot stop RAM refresh. The icon and font are reused; the attributed title is rebuilt only when the rounded values or their colors change.
 
-CPU uses the hottest recognized Apple Silicon pACC/eACC sensor through a narrowly isolated, read-only undocumented IOHID adapter inspired by [Hot](https://github.com/macmade/Hot). Unknown sensors, Intel, or missing symbols display N/A; public thermal state remains available in the tooltip. Green/orange/red are display hints (75°C / 90°C, or OS thermal state), not hardware safety limits. RAM uses Mach VM statistics; the estimate excludes swap and is not Activity Monitor memory pressure. Orange below 20% available, red below 10%; unavailable data is neutral unless the OS reports thermal stress. The tooltip identifies the values and mapping state. No sensor history or external transmission. Current native compatibility and overhead are not measured.
+CPU uses the hottest recognized Apple Silicon pACC/eACC sensor through a narrowly isolated, read-only undocumented IOHID adapter inspired by [Hot](https://github.com/macmade/Hot). Unknown sensors, Intel, or missing symbols display N/A; public thermal state remains available in the tooltip. Green/orange/red are display hints (75°C / 90°C, or OS thermal state), not hardware safety limits. RAM uses Mach VM statistics; the estimate excludes swap and is not Activity Monitor memory pressure. Orange below 20% available, red below 10%; public memory-pressure notifications can escalate the color; unavailable data is neutral unless the OS reports thermal stress. The tooltip identifies the values and mapping state. No sensor history or external transmission. Current native compatibility and overhead are not measured.
 
 ## Keyboard setup
 
@@ -27,11 +27,11 @@ Keep the native **Copy picture of selected area to the clipboard** shortcut at *
 
 When WinMacNav is closed, start it with mapping enabled using `open -a WinMacNav --args --enable`, or select **Enable keyboard mapping** from the menu. Both paths require Accessibility and Input Monitoring.
 
-Windows-like Desktop Setup provides native settings guidance for menu bar auto-hide, Stage Manager and Hot Corners. Existing Dock backup/restore covers only the six app-managed Dock keys; manual settings must be restored manually.
+Windows-like Desktop Setup provides native settings guidance for keeping the menu bar visible, Stage Manager and Hot Corners. Existing Dock backup/restore covers only the six app-managed Dock keys; manual settings must be restored manually.
 
 ## Keep WinMacNav running
 
-The optional [LaunchAgent](packaging/com.openitstudios.winmacnav.autostart.plist) starts WinMacNav at login and relaunches it if the process exits. It uses macOS launchd and runs the same WinMacNav executable with `--enable`. Install the app in `/Applications/WinMacNav.app`, grant Accessibility and Input Monitoring, and quit any manually started WinMacNav instance before loading the agent.
+The optional [LaunchAgent](packaging/com.openitstudios.winmacnav.autostart.plist) starts WinMacNav at login and relaunches it after unsuccessful exit. Quit exits normally and stays closed until the next login or explicit launch. An advisory per-user lock prevents simultaneous new-version instances. It uses macOS launchd and runs the same WinMacNav executable with `--enable`. Install the app in `/Applications/WinMacNav.app`, grant Accessibility and Input Monitoring, and quit any manually started WinMacNav instance before loading the agent.
 
 ```sh
 label=com.openitstudios.winmacnav.autostart
@@ -42,7 +42,7 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$label.plist"
 
 To disable automatic launching, unload it with `launchctl bootout "gui/$(id -u)/com.openitstudios.winmacnav.autostart"` and move its plist out of `~/Library/LaunchAgents`. The agent was verified on macOS 27.2.1 by stopping WinMacNav and observing it restart with its keyboard event tap active.
 
-The main app owns event-tap recovery. It makes one recovery attempt per 30-second cooldown after a timeout only when no mapped key sequence is active and permissions remain available. Explicit disable and other failures stay off until manually enabled (within the running app). The launchd job still launches with `--enable` after process exit or login.
+The main app owns event-tap recovery. It makes one recovery attempt per 30-second cooldown after a timeout only when no mapped key sequence is active and permissions remain available. Explicit disable and other failures stay off until manually enabled (within the running app). The launchd job starts with `--enable` after unsuccessful exit or login. Replace the old installed LaunchAgent plist during upgrade to apply the new restart policy.
 
 ### Migrate an existing keyboard preset installation
 

@@ -1,11 +1,13 @@
 import AppKit
 import ApplicationServices
+import Darwin
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine = InputEngine()
     private let quickInformation = QuickInformation()
     private var item: NSStatusItem!
     private var layoutItem: NSMenuItem!
+    private var resumeMapping = false
     private var swappedModifiers: Bool {
         UserDefaults.standard.bool(forKey: "swappedModifiers")
     }
@@ -28,6 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Restore Dock settings", action: #selector(restoreSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Diagnostics", action: #selector(diagnostics), keyEquivalent: "").target = self
         item.menu = menu
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        center.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
         if CommandLine.arguments.contains("--enable") { enable() }
     }
     private func message(_ title: String, _ detail: String) {
@@ -81,15 +86,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         quickInformation.setMappingEnabled(engine.start(swappedModifiers: swappedModifiers))
     }
-    @objc private func disable() { engine.stop(); quickInformation.setMappingEnabled(false) }
+    @objc private func disable() {
+        resumeMapping = false
+        engine.stop()
+        quickInformation.setMappingEnabled(false)
+    }
+    @objc private func willSleep(_ notification: Notification) {
+        resumeMapping = engine.isEnabled
+        engine.stop()
+        quickInformation.setMappingEnabled(false)
+        quickInformation.suspend()
+    }
+    @objc private func didWake(_ notification: Notification) {
+        quickInformation.resume()
+        if resumeMapping {
+            resumeMapping = false
+            let ready = AXIsProcessTrusted() && CGPreflightListenEventAccess()
+            quickInformation.setMappingEnabled(ready && engine.start(swappedModifiers: swappedModifiers))
+        }
+    }
     @objc private func quit() { engine.stop(); NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         quickInformation.stop()
         engine.stop()
     }
 }
+// Hold one advisory lock for the process lifetime. Never unlink it.
+func acquireInstanceLock() -> Int32? {
+    let directory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/WinMacNav", isDirectory: true)
+    do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+    catch { return nil }
+    let path = directory.appendingPathComponent("instance.lock").path
+    let descriptor = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+    guard descriptor >= 0 else { return nil }
+    guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { close(descriptor); return nil }
+    return descriptor
+}
+guard let instanceLock = acquireInstanceLock() else { exit(EXIT_SUCCESS) }
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)
 app.run()
+close(instanceLock)

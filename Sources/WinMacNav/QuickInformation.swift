@@ -64,24 +64,19 @@ final class QuickInformation {
         return celsius >= 75 ? .warning : .normal
     }
 
-    private struct Sample {
-        let temperature: Double?
-        let thermal: ProcessInfo.ThermalState
-        let memory: Memory?
-
-        static func read() -> Sample {
-            let memory = Memory.read()
-            let value = winmacnav_cpu_temperature()
-            return Sample(temperature: value.isFinite ? value : nil,
-                          thermal: ProcessInfo.processInfo.thermalState, memory: memory)
-        }
-    }
-
     private weak var button: NSStatusBarButton?
     private var timer: Timer?
-    private let worker = DispatchQueue(label: "WinMacNav.quick-information", qos: .utility, autoreleaseFrequency: .workItem)
-    private var pendingSince: TimeInterval?
-    private var sample: Sample?
+    private let sensorWorker = DispatchQueue(label: "WinMacNav.temperature", qos: .utility, autoreleaseFrequency: .workItem)
+    private let memoryWorker = DispatchQueue(label: "WinMacNav.memory", qos: .utility, autoreleaseFrequency: .workItem)
+    private var temperaturePending: TimeInterval?
+    private var memoryPending: TimeInterval?
+    private var temperature: Double?
+    private var thermal: ProcessInfo.ThermalState?
+    private var memory: Memory?
+    private var pressureSource: DispatchSourceMemoryPressure?
+    private var pressure: Level = .normal
+    private var suspended = false
+    private var generation = 0
     private var mappingEnabled = false
     private struct Display: Equatable {
         let temperature: String
@@ -105,13 +100,43 @@ final class QuickInformation {
         timer.tolerance = 1
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self, let data = self.pressureSource?.data else { return }
+            self.pressure = data.contains(.critical) ? .critical : data.contains(.warning) ? .warning : .normal
+            self.render()
+        }
+        pressureSource = source
+        source.resume()
         refresh()
     }
 
     func stop() {
+        suspend()
+        pressureSource?.cancel()
+        pressureSource = nil
+        button = nil
+    }
+
+    func suspend() {
+        suspended = true
+        generation += 1
         timer?.invalidate()
         timer = nil
-        button = nil
+        temperature = nil
+        thermal = nil
+        memory = nil
+        render()
+    }
+
+    func resume() {
+        guard suspended, button != nil else { return }
+        suspended = false
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
+        timer.tolerance = 1
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+        refresh()
     }
 
     func setMappingEnabled(_ enabled: Bool) {
@@ -120,38 +145,56 @@ final class QuickInformation {
     }
 
     private func refresh() {
+        guard !suspended, timer != nil else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if let pendingSince {
-            // A stalled sensor must not create a backlog or show stale values.
-            if now - pendingSince >= 10, sample != nil {
-                sample = nil
-                render()
-            }
-            return
-        }
-        pendingSince = now
-        worker.async { [weak self] in
-            let result = Sample.read()
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.pendingSince = nil
-                guard self.timer != nil else { return }
-                self.sample = result
-                self.render()
+        let token = generation
+        thermal = ProcessInfo.processInfo.thermalState
+        if let pending = memoryPending {
+            if now - pending >= 10 { memory = nil }
+        } else {
+            memoryPending = now
+            memoryWorker.async { [weak self] in
+                let result = Memory.read()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.memoryPending = nil
+                    guard self.generation == token, !self.suspended else { return }
+                    self.memory = result
+                    self.render()
+                }
             }
         }
+        if let pending = temperaturePending {
+            if now - pending >= 10 { temperature = nil }
+        } else {
+            temperaturePending = now
+            sensorWorker.async { [weak self] in
+                let value = winmacnav_cpu_temperature()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.temperaturePending = nil
+                    guard self.generation == token, !self.suspended else { return }
+                    self.temperature = value.isFinite ? value : nil
+                    self.render()
+                }
+            }
+        }
+        render()
+    }
+
+    static func memoryLevel(_ capacity: Level?, pressure: Level) -> Level {
+        if pressure == .critical { return .critical }
+        guard let capacity else { return .unavailable }
+        return pressure == .warning && capacity == .normal ? .warning : capacity
     }
 
     private func render() {
         guard let button else { return }
-        let thermal = sample?.thermal
-        let temperature = sample?.temperature
-        let memory = sample?.memory
         let cpu = temperature.map { String(format: "%.0f°C", $0) } ?? "N/A"
         let ram = memory.map { String(format: "%.1f GB", $0.available / 1e9) } ?? "N/A"
         let cpuLevel = thermal.map { Self.temperatureLevel(temperature, thermal: $0) } ?? .unavailable
         let display = Display(temperature: cpu, ram: ram, temperatureLevel: cpuLevel,
-                              ramLevel: memory?.level ?? .unavailable)
+                              ramLevel: Self.memoryLevel(memory?.level, pressure: pressure))
         if lastDisplay != display {
             let title = NSMutableAttributedString(string: "")
             func append(_ value: String, _ color: NSColor) {
@@ -172,7 +215,7 @@ final class QuickInformation {
         default: thermalName = "Unavailable"
         }
         let capacity = memory.map { String(format: "%.1f GB", $0.total / 1e9) } ?? "N/A"
-        let detail = "CPU: \(cpu) (hottest recognized sensor) | Thermal state: \(thermalName) | Estimated available RAM: \(ram) of \(capacity) | Keyboard mapping: \(mappingEnabled ? "ON" : "OFF")"
+        let detail = "CPU: \(cpu) (hottest recognized sensor) | Thermal state: \(thermalName) | Estimated available RAM: \(ram) of \(capacity) | Memory pressure: \(pressure == .critical ? "Critical" : pressure == .warning ? "Warning" : "No warning observed") | Keyboard mapping: \(mappingEnabled ? "ON" : "OFF")"
         if button.toolTip != detail {
             button.toolTip = detail
             button.setAccessibilityLabel(detail)
