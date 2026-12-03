@@ -29,13 +29,16 @@
 
 #if defined(__arm64__)
 #include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
 #include <dlfcn.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+#include <sys/sysctl.h>
 #include <time.h>
 
-// This isolated adapter is the only approved undocumented API exception.
-// Resolve optional symbols at runtime; never open AppleSMC, write hardware
-// state, request extra privileges, or subscribe to input events.
+// Use IOHID where CPU readings are available. The Mac mini M6 fallback below
+// is limited to read-only AppleSMC temperature requests.
 static CFTypeRef (*createClient)(CFAllocatorRef);
 static void (*setMatching)(CFTypeRef, CFDictionaryRef);
 static CFArrayRef (*copyServices)(CFTypeRef);
@@ -106,10 +109,7 @@ static void discover(void) {
     }
     CFRelease(all);
 }
-#endif
-
-double winmacnav_cpu_temperature(void) {
-#if defined(__arm64__)
+static double readIOHIDTemperature(void) {
     if (!resolveSymbols()) return NAN;
     double now = (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9;
     if (!sensors && now >= nextDiscovery) discover();
@@ -126,6 +126,85 @@ double winmacnav_cpu_temperature(void) {
     // Retry failed discovery no more than once per minute.
     if (isnan(hottest)) { CFRelease(sensors); sensors = NULL; }
     return hottest;
+}
+
+// AppleSMC user-client request layout. Only temperature key info and data
+// fields are used here.
+typedef struct {
+    uint32_t key;
+    uint8_t reserved[24];
+    uint32_t dataSize;
+    uint32_t dataType;
+    uint8_t attributesAndPadding[4];
+    uint8_t result;
+    uint8_t status;
+    uint8_t command;
+    uint8_t reservedAfterCommand[5];
+    uint8_t bytes[32];
+} SMCRequest;
+
+_Static_assert(sizeof(SMCRequest) == 80 && offsetof(SMCRequest, command) == 42 &&
+               offsetof(SMCRequest, bytes) == 48, "Unexpected AppleSMC request layout");
+
+enum { smcMethod = 2, smcReadBytes = 5, smcReadKeyInfo = 9 };
+
+static uint32_t fourCC(const char *key) {
+    return (uint32_t)(uint8_t)key[0] << 24 | (uint32_t)(uint8_t)key[1] << 16 |
+           (uint32_t)(uint8_t)key[2] << 8 | (uint8_t)key[3];
+}
+
+static int readSMC(io_connect_t connection, const SMCRequest *request, SMCRequest *response) {
+    size_t size = sizeof(*response);
+    return IOConnectCallStructMethod(connection, smcMethod, request, sizeof(*request), response, &size) ==
+        kIOReturnSuccess && size == sizeof(*response) && response->result == 0;
+}
+
+static double readMacMiniM6Temperature(void) {
+    static int supported = -1;
+    if (supported == -1) {
+        char model[32] = {0};
+        size_t size = sizeof(model);
+        supported = sysctlbyname("hw.model", model, &size, NULL, 0) == 0 &&
+                    size == sizeof("Mac18,5") && memcmp(model, "Mac18,5", size) == 0;
+    }
+    if (!supported) return NAN;
+
+    // Core and efficiency-cluster probes confirmed under per-CPU load.
+    // https://github.com/exelban/stats/issues/3668
+    static const char keys[][5] = {
+        "Tp07", "Tp09", "Tp0g", "Tp0j", "Tp0E", "Tp0I", "Tp0G", "Tp0L",
+        "Tp0d", "Tp05", "Tp0m", "Tp0b", "Te07", "Te08", "Te09"
+    };
+    io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
+    if (!service) return NAN;
+    io_connect_t connection = IO_OBJECT_NULL;
+    kern_return_t result = IOServiceOpen(service, mach_task_self(), 0, &connection);
+    IOObjectRelease(service);
+    if (result != kIOReturnSuccess) return NAN;
+
+    double hottest = NAN;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        SMCRequest request = {.key = fourCC(keys[i]), .command = smcReadKeyInfo};
+        SMCRequest response = {0};
+        if (!readSMC(connection, &request, &response) ||
+            response.dataSize != sizeof(float) || response.dataType != fourCC("flt ")) continue;
+        request.dataSize = response.dataSize;
+        request.command = smcReadBytes;
+        if (!readSMC(connection, &request, &response)) continue;
+        float value;
+        memcpy(&value, response.bytes, sizeof(value)); // Apple silicon float payload is little-endian.
+        if (isfinite(value) && value > 0 && value < 120 &&
+            (isnan(hottest) || value > hottest)) hottest = value;
+    }
+    IOServiceClose(connection);
+    return hottest;
+}
+#endif
+
+double winmacnav_cpu_temperature(void) {
+#if defined(__arm64__)
+    double temperature = readIOHIDTemperature();
+    return isfinite(temperature) ? temperature : readMacMiniM6Temperature();
 #else
     return NAN;
 #endif

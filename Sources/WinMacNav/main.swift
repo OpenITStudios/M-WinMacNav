@@ -2,11 +2,10 @@ import AppKit
 import ApplicationServices
 import Darwin
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let engine = InputEngine()
     private let quickInformation = QuickInformation()
     private var item: NSStatusItem!
-    private var layoutItem: NSMenuItem!
     private var resumeMapping = false
     private var swappedModifiers: Bool {
         UserDefaults.standard.bool(forKey: "swappedModifiers")
@@ -16,25 +15,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quickInformation.start(button: item.button)
         engine.onDisabled = { [weak self] in self?.quickInformation.setMappingEnabled(false) }
         let menu = NSMenu()
-        menu.addItem(withTitle: "Enable keyboard mapping", action: #selector(enable), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Disable keyboard mapping", action: #selector(disable), keyEquivalent: "").target = self
-        layoutItem = menu.addItem(withTitle: "Use swapped Command and Control", action: #selector(toggleLayout), keyEquivalent: "")
-        layoutItem.target = self
-        layoutItem.state = swappedModifiers ? .on : .off
+        menu.addItem(withTitle: "Enable keyboard mapping", action: #selector(toggleMapping), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Open Mouse Settings", action: #selector(mouseSettings), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Windows-like Desktop Setup", action: #selector(desktopSetup), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Open Desktop & Dock Settings", action: #selector(dockSettings), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Preview Windows-like Dock settings", action: #selector(planSettings), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Apply Dock settings", action: #selector(applySettings), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Restore Dock settings", action: #selector(restoreSettings), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Diagnostics", action: #selector(diagnostics), keyEquivalent: "").target = self
         item.menu = menu
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
         center.addObserver(self, selector: #selector(didTerminateApplication), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
-        if CommandLine.arguments.contains("--enable") { enable() }
+        if CommandLine.arguments.contains("--enable") { enable(interactive: false) }
     }
     private func message(_ title: String, _ detail: String) {
         let alert = NSAlert()
@@ -42,57 +30,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = detail
         alert.runModal()
     }
-    @objc private func planSettings() { message("Dock settings", DockPreferences.plan()) }
-    @objc private func applySettings() {
-        let alert = NSAlert()
-        alert.messageText = "Apply Dock settings?"
-        alert.informativeText = DockPreferences.plan() + "\nOriginal values are saved locally. Changes may require logout."
-        alert.addButton(withTitle: "Apply")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        do { try DockPreferences.apply(); message("Preferences saved", "Changes may require logout.") }
-        catch { message("Apply failed", error.localizedDescription) }
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(toggleMapping) {
+            menuItem.title = engine.isEnabled ? "Disable keyboard mapping" : "Enable keyboard mapping"
+        }
+        return true
     }
-    @objc private func restoreSettings() {
-        do { let result = try DockPreferences.restore(); message("Restore", result) }
-        catch { message("Restore failed", error.localizedDescription) }
+    @objc private func toggleMapping() {
+        if engine.isEnabled {
+            resumeMapping = false
+            engine.stop()
+            quickInformation.setMappingEnabled(false)
+        } else {
+            enable(interactive: true)
+        }
     }
-    @objc private func diagnostics() {
-        message("Diagnostics", "Accessibility: \(AXIsProcessTrusted())\nInput Monitoring: \(CGPreflightListenEventAccess())\nKeyboard layout: \(swappedModifiers ? "Swapped Command/Control" : "Default modifiers")\n\(DockPreferences.plan())")
-    }
-    @objc private func desktopSetup() {
-        let alert = NSAlert()
-        alert.messageText = "Windows-like Desktop Setup"
-        alert.informativeText = SettingsNavigation.desktopGuide
-        alert.addButton(withTitle: "Open System Settings")
-        alert.addButton(withTitle: "Close")
-        if alert.runModal() == .alertFirstButtonReturn { SettingsNavigation.openSystemSettings() }
-    }
-    @objc private func mouseSettings() { SettingsNavigation.openMouse() }
-    @objc private func dockSettings() { SettingsNavigation.openDock() }
-    @objc private func toggleLayout() {
-        // Do not mutate macOS preferences. Changing interpretation stops mapping
-        // until the user explicitly enables it again with the matching layout.
-        disable()
-        UserDefaults.standard.set(!swappedModifiers, forKey: "swappedModifiers")
-        layoutItem.state = swappedModifiers ? .on : .off
-    }
-    @objc private func enable() {
-        guard AXIsProcessTrusted(), CGPreflightListenEventAccess() else {
-            let alert = NSAlert()
-            alert.messageText = "Permissions required"
-            alert.informativeText = "Allow Accessibility and Input Monitoring in System Settings, then enable again."
-            alert.runModal()
+    private func enable(interactive: Bool) {
+        guard AXIsProcessTrusted() else {
+            if interactive { SettingsNavigation.openPrivacy(.accessibility) }
+            return
+        }
+        guard CGPreflightListenEventAccess() else {
+            if interactive { SettingsNavigation.openPrivacy(.inputMonitoring) }
             return
         }
         let started = engine.start(swappedModifiers: swappedModifiers)
         quickInformation.setMappingEnabled(started)
-        if !started { message("Keyboard mapping unavailable", "The event tap could not be started. Mapping remains off. Check permissions and try again.") }
-    }
-    @objc private func disable() {
-        resumeMapping = false
-        engine.stop()
-        quickInformation.setMappingEnabled(false)
+        if interactive && !started {
+            message("Keyboard mapping unavailable", "The event tap could not be started. Mapping remains off. Try quitting and reopening WinMacNav.")
+        }
     }
     @objc private func willSleep(_ notification: Notification) {
         resumeMapping = engine.isEnabled
@@ -109,8 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quickInformation.resume()
         if resumeMapping {
             resumeMapping = false
-            let ready = AXIsProcessTrusted() && CGPreflightListenEventAccess()
-            quickInformation.setMappingEnabled(ready && engine.start(swappedModifiers: swappedModifiers))
+            enable(interactive: false)
         }
     }
     @objc private func quit() { engine.stop(); NSApp.terminate(nil) }

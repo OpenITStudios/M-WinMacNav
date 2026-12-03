@@ -82,9 +82,11 @@ final class WindowSwitcher {
         remember(value as! AXUIElement)
     }
     private func ranked(_ entries: [Entry]) -> [Entry] {
-        entries.enumerated().map { index, entry in
-            (index: index, entry: entry, rank: recent.firstIndex { CFEqual($0, entry.window) } ?? Int.max)
-        }.sorted { a, b in
+        let rankedEntries: [(index: Int, entry: Entry, rank: Int)] = entries.enumerated().map { index, entry in
+            let rank = recent.firstIndex { CFEqual($0, entry.window) } ?? Int.max
+            return (index, entry, rank)
+        }
+        return rankedEntries.sorted { a, b in
             a.rank == b.rank ? a.index < b.index : a.rank < b.rank
         }.map { $0.entry }
     }
