@@ -9,17 +9,30 @@ enum ShortcutRouter {
     static let editing: Set<Int64> = [0, 6, 7, 8, 9, 1, 3, 35, 31]
     static let browsers: Set<String> = ["com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox"]
     static let gui: Set<String> = ["com.apple.finder", "com.apple.mail", "com.apple.iWork.Pages", "com.apple.iWork.Numbers", "com.apple.iWork.Keynote", "com.microsoft.Word", "com.microsoft.Excel", "com.microsoft.Powerpoint", "com.hnc.Discord", "net.whatsapp.WhatsApp", "com.tinyspeck.slackmacgap"]
-    static func route(key: Int64, flags: CGEventFlags, bundle: String?) -> ShortcutAction? {
-        func action(_ key: Int64, _ flags: CGEventFlags) -> ShortcutAction {
-            ShortcutAction(key: key, flags: flags)
-        }
-        // System screenshot chord intentionally works outside the GUI allowlist.
+    private static func action(_ key: Int64, _ flags: CGEventFlags) -> ShortcutAction {
+        ShortcutAction(key: key, flags: flags)
+    }
+    // System chords do not require an application lookup.
+    static func globalRoute(key: Int64, flags: CGEventFlags) -> ShortcutAction? {
         if flags == [.maskCommand, .maskShift] && key == 1 {
             return action(21, [.maskCommand, .maskControl, .maskShift])
         }
         if flags == .maskCommand && key == 1 { return action(49, .maskCommand) }
         if flags == .maskCommand && key == 37 { return action(12, [.maskCommand, .maskControl]) }
         if flags == .maskCommand && key == 48 { return action(126, .maskControl) }
+        return nil
+    }
+    // Conservative fast path: plain typing and unrelated chords need no app lookup.
+    static func requiresContext(key: Int64, flags: CGEventFlags) -> Bool {
+        if flags == .maskControl {
+            return editing.contains(key) || [16, 37, 115, 119, 123, 124, 51, 117, 17, 13, 45, 15, 24, 27, 29].contains(key)
+        }
+        if flags == [.maskControl, .maskShift] { return [1, 9, 17, 45, 115, 119, 123, 124].contains(key) }
+        if flags == .maskAlternate { return [123, 124, 126].contains(key) }
+        if flags.isEmpty { return [36, 51, 96, 115, 117, 119, 120].contains(key) }
+        return flags == .maskShift && [115, 119].contains(key)
+    }
+    static func route(key: Int64, flags: CGEventFlags, bundle: String?) -> ShortcutAction? {
         guard let bundle, browsers.contains(bundle) || gui.contains(bundle) || bundle == "com.apple.TextEdit" else { return nil }
         if bundle == "com.apple.finder" {
             if flags == .maskControl && key == 7 { return nil }

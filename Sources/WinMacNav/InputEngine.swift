@@ -8,6 +8,7 @@ final class InputEngine {
     private var windowsUsesControl = false
     private var generation = 0
     private var enabled = false
+    private var lastRecovery: TimeInterval = -.infinity
     var onDisabled: (() -> Void)?
     private func enqueue(_ action: @escaping () -> Void) {
         let token = generation
@@ -32,21 +33,41 @@ final class InputEngine {
             return Unmanaged<InputEngine>.fromOpaque(context).takeUnretainedValue().handle(type, event).map { Unmanaged.passUnretained($0) }
         }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
         tap = port
-        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
-        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
+        guard let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
+            CFMachPortInvalidate(port)
+            tap = nil
+            return false
+        }
+        source = runLoopSource
+        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        lastRecovery = -.infinity
         enabled = true
         WindowSwitcher.shared.startTracking()
         CGEvent.tapEnable(tap: port, enable: true)
         return true
     }
+    private func resetInput() {
+        generation += 1
+        mapped.removeAll()
+        consumed.removeAll()
+        winCandidate = nil
+        switching = false
+        WindowSwitcher.shared.cancel()
+    }
     func stop() {
-
-
-        enabled = false; generation += 1
+        enabled = false
+        resetInput()
         WindowSwitcher.shared.stopTracking()
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil; source = nil; mapped.removeAll(); consumed.removeAll(); winCandidate = nil; switching = false; WindowSwitcher.shared.cancel()
+        tap = nil; source = nil
+    }
+    private func translate(_ action: ShortcutAction, key: Int64, event: CGEvent) -> CGEvent {
+        let flags = event.flags.subtracting(modifiers).union(action.flags)
+        mapped[key] = (flags, action.key)
+        event.flags = flags
+        event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
+        return event
     }
     private static func hasSwappedCommandAndControl() -> Bool {
         let preferences = CFPreferencesCopyMultiple(nil, kCFPreferencesAnyApplication,
@@ -67,13 +88,21 @@ final class InputEngine {
     }
     private func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-
-            mapped.removeAll(); consumed.removeAll(); winCandidate = nil; switching = false; WindowSwitcher.shared.cancel()
-
-            enabled = false; generation += 1
+            guard enabled else { return event }
+            let hadActiveKeys = !mapped.isEmpty || !consumed.isEmpty || switching || winCandidate != nil
+            resetInput()
+            // Recover once per cooldown only after a timeout with no active mapping.
+            // User/system-requested disable, missing permission and repeat failures stay off.
+            let now = ProcessInfo.processInfo.systemUptime
+            if type == .tapDisabledByTimeout, !hadActiveKeys, now - lastRecovery >= 30,
+               AXIsProcessTrusted(), CGPreflightListenEventAccess(), let tap {
+                lastRecovery = now
+                CGEvent.tapEnable(tap: tap, enable: true)
+                if CGEvent.tapIsEnabled(tap: tap) { return event }
+            }
+            enabled = false
             WindowSwitcher.shared.stopTracking()
             onDisabled?()
-            // Fail open; require explicit disable/enable to restart.
             return event
         }
         guard enabled else { return event }
@@ -117,7 +146,6 @@ final class InputEngine {
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && !consumed.contains(key) {
             return event
         }
-        let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let flags = event.flags.intersection(modifiers)
         if windowsUsesControl && key == 1 && (flags == [.maskControl, .maskShift] || flags == [.maskCommand, .maskShift]) {
             return event
@@ -158,27 +186,22 @@ final class InputEngine {
             return nil
         }
         if let command = WindowEngine.command(key: key, flags: flags) {
-            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-                enqueue { WindowEngine.shared.perform(command) }
-            }
+            guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return event }
+            enqueue { WindowEngine.shared.perform(command, expectedPID: pid) }
             consumed.insert(key)
             return nil
         }
+        if let action = ShortcutRouter.globalRoute(key: key, flags: flags) {
+            return translate(action, key: key, event: event)
+        }
+        guard ShortcutRouter.requiresContext(key: key, flags: flags) else { return event }
+        // Resolve live context only for candidate shortcuts, rather than cache a
+        // possibly stale Finder/terminal focus across application changes.
+        let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         if bundle == "com.apple.finder", let action = FinderNavigation.route(key: key, flags: flags) {
-            let translated = event.flags.subtracting(modifiers).union(action.flags)
-            mapped[key] = (translated, action.key)
-            event.flags = translated
-            event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
-            return event
+            return translate(action, key: key, event: event)
         }
         guard let action = ShortcutRouter.route(key: key, flags: flags, bundle: bundle) else { return event }
-        event.setIntegerValueField(.keyboardEventKeycode, value: action.key)
-        let output: CGEventFlags? = action.flags
-        if let output {
-            let translated = event.flags.subtracting(modifiers).union(output)
-            mapped[key] = (translated, event.getIntegerValueField(.keyboardEventKeycode))
-            event.flags = translated
-        }
-        return event
+        return translate(action, key: key, event: event)
     }
 }

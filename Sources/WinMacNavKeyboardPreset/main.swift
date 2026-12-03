@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import IOKit.hid
 
 func run(_ path: String, _ arguments: [String]) throws -> Data {
@@ -32,12 +31,9 @@ let host = kCFPreferencesCurrentHost
 
 final class KeyboardPresetAgent {
     private var updates: Timer?
-    private var healthCheck: Timer?
-    private var missingTapPID: pid_t?
-    private var lastRestart: TimeInterval = -.infinity
+    private var fallbackScan: Timer?
     // Refresh once at login and retry if macOS could not apply saved changes.
     private var needsRefresh = true
-    private var lastKeyboardScan: TimeInterval = -.infinity
 
     func keyboardAttached() {
         updates?.invalidate()
@@ -49,7 +45,6 @@ final class KeyboardPresetAgent {
     }
 
     func applyToConnectedKeyboards() {
-        lastKeyboardScan = ProcessInfo.processInfo.systemUptime
         do {
             let devices = try run("/usr/bin/hidutil", ["list", "--matching", #"{"PrimaryUsagePage":1,"PrimaryUsage":6}"#])
             let rows = String(decoding: devices, as: UTF8.self).split(separator: "\n")
@@ -79,45 +74,14 @@ final class KeyboardPresetAgent {
     }
 
     func monitor() {
-        let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
-            self?.checkEventTap()
+        // Retain the existing fallback for missed device notifications.
+        // The main app owns event-tap recovery; never restart it from here.
+        let timer = Timer(timeInterval: 120, repeats: true) { [weak self] _ in
+            self?.applyToConnectedKeyboards()
         }
-        timer.tolerance = 5
-        healthCheck = timer
+        timer.tolerance = 15
+        fallbackScan = timer
         RunLoop.main.add(timer, forMode: .common)
-    }
-
-    private func checkEventTap() {
-        let now = ProcessInfo.processInfo.systemUptime
-        if needsRefresh || now - lastKeyboardScan >= 120 { applyToConnectedKeyboards() }
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openitstudios.winmacnav")
-        guard let pid = apps.first(where: { $0.bundleURL?.path == "/Applications/WinMacNav.app" })?.processIdentifier else {
-            missingTapPID = nil
-            return
-        }
-
-        var count: UInt32 = 0
-        var taps = [CGEventTapInformation](repeating: CGEventTapInformation(), count: 256)
-        guard CGGetEventTapList(UInt32(taps.count), &taps, &count) == .success,
-              count < taps.count else { return }
-        let listensForKeyDown = CGEventMask(1) << CGEventType.keyDown.rawValue
-        if taps.prefix(Int(count)).contains(where: { $0.tappingProcess == pid && $0.enabled && $0.eventsOfInterest & listensForKeyDown != 0 }) {
-            missingTapPID = nil
-            return
-        }
-
-        let previousPID = missingTapPID
-        missingTapPID = pid
-        // A repeat miss confirms the tap is gone. A cooldown limits retries
-        // when macOS permissions prevent the app from creating a replacement.
-        guard previousPID == pid, now - lastRestart >= 300 else { return }
-        lastRestart = now
-        missingTapPID = nil
-        do {
-            _ = try run("/bin/launchctl", ["kickstart", "-k", "gui/\(getuid())/com.openitstudios.winmacnav.autostart"])
-        } catch {
-            NSLog("WinMacNav could not restart: %@", error.localizedDescription)
-        }
     }
 }
 

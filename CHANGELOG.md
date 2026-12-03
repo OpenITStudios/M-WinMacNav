@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Skip application lookup for ordinary typing and global shortcuts, and share mapped-event translation.
+- Recover from eligible event-tap timeouts inside the app; remove the preset agent's 20-second watchdog and forced app restart.
+- Rank windows once per entry, reuse switcher rows, and reject queued window actions after a change of foreground process.
 - Package an opt-in shared Win/Control preset for all keyboards with connection handling and keyboard event tap recovery.
 - Package an opt-in macOS LaunchAgent to start WinMacNav at login and restart it on process exit.
 - Support Windows-key Spotlight on keyboards with Command and Control swapped, and let macOS handle the corresponding screenshot chord.

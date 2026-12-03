@@ -53,11 +53,13 @@ final class WindowEngine {
         }
         return screen.map { quartz($0.visibleFrame) }
     }
-    func perform(_ command: Command) {
-        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication else { return }
+    func perform(_ command: Command, expectedPID: pid_t) {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier == expectedPID else { return }
         let owner = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(owner, 0.25)
-        guard let window = element(owner, kAXFocusedWindowAttribute) else { return }
+        guard let window = element(owner, kAXFocusedWindowAttribute),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == expectedPID else { return }
         if command == .close {
             if let button = element(window, kAXCloseButtonAttribute) { AXUIElementPerformAction(button, kAXPressAction as CFString) }
             return

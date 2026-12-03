@@ -40,10 +40,12 @@ Set **Copy picture of selected area to the clipboard** to **Control+Shift+S** in
 bash scripts/install-keyboard-preset.sh
 ```
 
-The agent also checks for a stopped keyboard event tap. It restarts the existing autostart job after two consecutive misses, with at least five minutes between restart attempts. This also reactivates the tap after a manual disable. Turn off the agent first to keep keyboard mapping off for the session.
+The main app now owns event-tap recovery. It makes one recovery attempt per 30-second cooldown after a timeout only when no mapped key sequence is active and permissions remain available. Explicit disable and other failures stay off until manually enabled (within the running app). The preset agent no longer checks or restarts the main app. The existing launchd job still launches with `--enable` after process exit or login.
+
+The preset helper is retained for compatibility with saved per-device settings. Its existing private `activateSettings` executable is a known exception to the public-API target, not a supported public API. Apple’s public HID remapping is temporary and can overlap saved modifier settings; migration is held until an equivalent reversible approach is established. Do not layer a new HID remap over the saved preset.
 
 ```sh
 bash scripts/install-keyboard-preset.sh --uninstall
 ```
 
-Uninstalling stops the policy and the health check. To undo the saved modifier swaps, use **Restore Defaults** in **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** for the affected keyboards.
+Uninstalling stops the preset policy and fallback scan. To undo the saved modifier swaps, use **Restore Defaults** in **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** for the affected keyboards.

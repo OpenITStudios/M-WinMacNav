@@ -11,6 +11,8 @@ final class WindowSwitcher {
     private var entries: [Entry] = []
     private var index = 0
     private var panel: NSPanel?
+    private var rows: [(icon: NSImageView, label: NSTextField)] = []
+    private var rowPIDs: [pid_t?] = []
     private var recent: [AXUIElement] = []
     private var activationToken: NSObjectProtocol?
     private var focusObserver: AXObserver?
@@ -63,11 +65,11 @@ final class WindowSwitcher {
         remember(value as! AXUIElement)
     }
     private func ranked(_ entries: [Entry]) -> [Entry] {
-        entries.enumerated().sorted { a, b in
-            let ra = recent.firstIndex { CFEqual($0, a.element.window) } ?? Int.max
-            let rb = recent.firstIndex { CFEqual($0, b.element.window) } ?? Int.max
-            return ra == rb ? a.offset < b.offset : ra < rb
-        }.map { $0.element }
+        entries.enumerated().map { index, entry in
+            (index: index, entry: entry, rank: recent.firstIndex { CFEqual($0, entry.window) } ?? Int.max)
+        }.sorted { a, b in
+            a.rank == b.rank ? a.index < b.index : a.rank < b.rank
+        }.map { $0.entry }
     }
     private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var value: CFTypeRef?
@@ -121,30 +123,45 @@ final class WindowSwitcher {
         p.level = .floating
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 4
-        stack.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
-        let start = max(0, min(index - 3, entries.count - count))
-        for i in start..<(start + count) {
-            let entry = entries[i]
-            let icon = NSImageView(image: entry.app.icon ?? NSImage())
-            icon.widthAnchor.constraint(equalToConstant: 30).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 30).isActive = true
-            let label = NSTextField(labelWithString: (i == index ? "›  " : "    ") + entry.title)
-            label.lineBreakMode = .byTruncatingTail
-            label.maximumNumberOfLines = 1
-            label.font = i == index ? .boldSystemFont(ofSize: 14) : .systemFont(ofSize: 14)
-            let row = NSStackView(views: [icon, label])
-            row.orientation = .horizontal
-            row.heightAnchor.constraint(equalToConstant: 40).isActive = true
-            stack.addArrangedSubview(row)
+        if rows.count != count {
+            let stack = NSStackView()
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 4
+            stack.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+            rows.removeAll()
+            rowPIDs = Array(repeating: nil, count: count)
+            for _ in 0..<count {
+                let icon = NSImageView()
+                icon.widthAnchor.constraint(equalToConstant: 30).isActive = true
+                icon.heightAnchor.constraint(equalToConstant: 30).isActive = true
+                let label = NSTextField(labelWithString: "")
+                label.lineBreakMode = .byTruncatingTail
+                label.maximumNumberOfLines = 1
+                let row = NSStackView(views: [icon, label])
+                row.orientation = .horizontal
+                row.heightAnchor.constraint(equalToConstant: 40).isActive = true
+                stack.addArrangedSubview(row)
+                rows.append((icon, label))
+            }
+            p.contentView = stack
+            p.setContentSize(NSSize(width: width, height: height))
         }
-        p.contentView = stack
-        p.setContentSize(NSSize(width: width, height: height))
-        p.center()
-        p.orderFrontRegardless()
+        let start = max(0, min(index - 3, entries.count - count))
+        for slot in rows.indices {
+            let i = start + slot
+            let entry = entries[i]
+            if rowPIDs[slot] != entry.app.processIdentifier {
+                rows[slot].icon.image = entry.app.icon
+                rowPIDs[slot] = entry.app.processIdentifier
+            }
+            rows[slot].label.stringValue = (i == index ? "›  " : "    ") + entry.title
+            rows[slot].label.font = i == index ? .boldSystemFont(ofSize: 14) : .systemFont(ofSize: 14)
+        }
+        if !p.isVisible {
+            p.center()
+            p.orderFrontRegardless()
+        }
         panel = p
     }
     func commit() {
@@ -161,6 +178,9 @@ final class WindowSwitcher {
     func cancel() {
         panel?.orderOut(nil)
         entries.removeAll()
+        // Keep only the small row views; release app icons and titles when hidden.
+        for row in rows { row.icon.image = nil; row.label.stringValue = "" }
+        rowPIDs = Array(repeating: nil, count: rows.count)
         index = 0
     }
 }
