@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Display CPU temperature, estimated available RAM and mapping state in the existing menu bar item with automatic color hints, one five-second timer and a read-only optional Apple Silicon sensor adapter.
 - Consolidate into one executable and event tap; retire the automatic keyboard preset helper, its polling and private refresh executable.
 - Use native modifier settings with an explicit optional uniform swapped-layout interpretation; document one-time removal of the legacy helper and manual restoration of old settings.
 - Enumerate Alt+Tab windows on a single bounded worker; discard obsolete sessions and retain quick-release selection.

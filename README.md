@@ -1,6 +1,6 @@
 # M-WinMacNav
 
-First-party Windows-like daily navigation for macOS using Swift and public Apple frameworks. No third-party runtime utilities or packages. Native titlebar controls remain unchanged.
+First-party Windows-like daily navigation for macOS using Swift and Apple frameworks. A narrowly scoped read-only CPU sensor adapter is the sole undocumented API exception. No third-party runtime utilities or packages. Native titlebar controls remain unchanged.
 
 ## Source development
 See [architecture](docs/architecture.md), [input](docs/input-foundation.md), [system navigation](docs/system-navigation.md), [window actions](docs/window-engine.md), [switcher](docs/window-switcher.md), [Finder](docs/finder-clipboard.md) and [settings](docs/settings.md).
@@ -12,6 +12,12 @@ The Apple silicon build was packaged, installed and started on macOS 27.2.1. The
 Daily scope: native mouse, common GUI editing, Win+Shift+S to clipboard, basic window/Finder/browser navigation. Finder file move: Ctrl+C then Ctrl+Shift+V. Original mapped key events are replaced, not duplicated; unmapped shortcuts remain native. The app itself leaves shortcut preferences to macOS.
 
 Finder uses native context menus. Delete and Backspace map to Move to Trash, F2 to Rename, and Enter to Open in recognized file-list focus. Ctrl+Shift+N creates a folder using Finder's native shortcut. Unknown focus passes through.
+
+## Quick Information
+
+The existing menu bar item automatically displays CPU temperature, estimated available RAM in decimal GB, and keyboard mapping ON/OFF. No configuration, extra permissions, helper process, graph or history. It refreshes every five seconds on one utility worker, even when keyboard mapping is off.
+
+CPU uses the hottest recognized Apple Silicon pACC/eACC sensor through a narrowly isolated, read-only undocumented IOHID adapter inspired by [Hot](https://github.com/macmade/Hot). Unknown sensors, Intel, or missing symbols display N/A; public thermal state remains available in the tooltip. Green/orange/red are display hints (75°C / 90°C, or OS thermal state), not hardware safety limits. RAM uses Mach VM statistics; the estimate excludes swap and is not Activity Monitor memory pressure. Orange below 20% available, red below 10%; unavailable data is neutral unless the OS reports thermal stress. The tooltip identifies the values and mapping state. No sensor history or external transmission. Current native compatibility and overhead are not measured.
 
 ## Keyboard setup
 

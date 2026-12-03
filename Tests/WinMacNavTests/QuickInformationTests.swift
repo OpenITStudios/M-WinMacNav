@@ -1,0 +1,29 @@
+import XCTest
+import Foundation
+@testable import WinMacNav
+
+final class QuickInformationTests: XCTestCase {
+    func testAvailableMemoryAndBounds() throws {
+        let memory = try XCTUnwrap(QuickInformation.Memory.estimate(total: 100, pageSize: 1,
+            anonymous: 60, wired: 10, compressed: 10, purgeable: 5))
+        XCTAssertEqual(memory.available, 25)
+        XCTAssertEqual(memory.level, .normal)
+        XCTAssertEqual(QuickInformation.Memory.estimate(total: 100, pageSize: 1,
+            anonymous: 200, wired: 0, compressed: 0, purgeable: 0)?.available, 0)
+        XCTAssertEqual(QuickInformation.Memory.estimate(total: 100, pageSize: 1,
+            anonymous: 0, wired: 0, compressed: 0, purgeable: 200)?.available, 100)
+        XCTAssertNil(QuickInformation.Memory.estimate(total: 0, pageSize: 1,
+            anonymous: 0, wired: 0, compressed: 0, purgeable: 0))
+    }
+
+    func testColorBoundaries() {
+        XCTAssertEqual(QuickInformation.Memory(available: 20, total: 100).level, .normal)
+        XCTAssertEqual(QuickInformation.Memory(available: 10, total: 100).level, .warning)
+        XCTAssertEqual(QuickInformation.Memory(available: 9, total: 100).level, .critical)
+        XCTAssertEqual(QuickInformation.temperatureLevel(74, thermal: .nominal), .normal)
+        XCTAssertEqual(QuickInformation.temperatureLevel(75, thermal: .nominal), .warning)
+        XCTAssertEqual(QuickInformation.temperatureLevel(90, thermal: .nominal), .critical)
+        XCTAssertEqual(QuickInformation.temperatureLevel(nil, thermal: .nominal), .unavailable)
+        XCTAssertEqual(QuickInformation.temperatureLevel(nil, thermal: .critical), .critical)
+    }
+}
