@@ -147,7 +147,6 @@ final class QuickInformation {
         append(cpu, cpuLevel.color)
         append("  RAM ", .labelColor)
         append(ram, (memory?.level ?? .unavailable).color)
-        append(mappingEnabled ? "  ON" : "  OFF", .secondaryLabelColor)
         if lastTitle?.isEqual(to: title) != true {
             button.attributedTitle = title
             lastTitle = title.copy() as? NSAttributedString
