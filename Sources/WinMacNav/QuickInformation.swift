@@ -101,8 +101,8 @@ final class QuickInformation {
         button?.imagePosition = .imageLeft
         lastDisplay = nil
         render()
-        let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in self?.refresh() }
-        timer.tolerance = 2
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
+        timer.tolerance = 1
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
         refresh()
@@ -123,7 +123,7 @@ final class QuickInformation {
         let now = ProcessInfo.processInfo.systemUptime
         if let pendingSince {
             // A stalled sensor must not create a backlog or show stale values.
-            if now - pendingSince >= 20, sample != nil {
+            if now - pendingSince >= 10, sample != nil {
                 sample = nil
                 render()
             }
