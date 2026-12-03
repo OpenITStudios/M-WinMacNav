@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import CPUTemperature
 
-// One display, one timer, one bounded in-flight sample; no history.
+// One display, one timer, one bounded in-flight sample per metric; no history.
 final class QuickInformation {
     enum Level: Int {
         case normal, warning, critical, unavailable
@@ -83,13 +83,29 @@ final class QuickInformation {
     private var suspended = false
     private var generation = 0
     private var mappingEnabled = false
+    struct Indicator: Equatable {
+        let level: Level
+        let snapshot: String?
+
+        // Preserve the last displayed number within a level. A change in data
+        // availability must still be displayed, even if the color is unchanged.
+        static func update(previous: Indicator?, level: Level, value: Double?,
+                           format: (Double) -> String) -> Indicator {
+            if let previous, previous.level == level,
+               (previous.snapshot != nil) == (value != nil) {
+                return previous
+            }
+            return Indicator(level: level, snapshot: value.map(format))
+        }
+    }
     private struct Display: Equatable {
-        let temperature: String
-        let ram: String
-        let temperatureLevel: Level
-        let ramLevel: Level
+        let temperature: Indicator
+        let ram: Indicator
     }
     private var lastDisplay: Display?
+    private var lastThermal: ProcessInfo.ThermalState?
+    private var lastPressure: Level?
+    private var lastMappingEnabled: Bool?
     private let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
 
     func start(button: NSStatusBarButton?) {
@@ -197,19 +213,33 @@ final class QuickInformation {
 
     private func render() {
         guard let button else { return }
-        let cpu = temperature.map { String(format: "%.0f°C", $0) } ?? "N/A"
-        let ram = memory.map { String(format: "%.1f GB", $0.available / 1e9) } ?? "N/A"
-        let cpuLevel = thermal.map { Self.temperatureLevel(temperature, thermal: $0, previous: lastDisplay?.temperatureLevel) } ?? .unavailable
-        let display = Display(temperature: cpu, ram: ram, temperatureLevel: cpuLevel,
-                              ramLevel: Self.memoryLevel(capacityLevel, pressure: pressure))
-        if lastDisplay != display {
+        let cpuLevel = thermal.map {
+            Self.temperatureLevel(temperature, thermal: $0, previous: lastDisplay?.temperature.level)
+        } ?? .unavailable
+        let display = Display(
+            temperature: Indicator.update(previous: lastDisplay?.temperature,
+                                          level: cpuLevel, value: temperature) {
+                String(format: "%.0f°C", $0)
+            },
+            ram: Indicator.update(previous: lastDisplay?.ram,
+                                  level: Self.memoryLevel(capacityLevel, pressure: pressure),
+                                  value: memory?.available) {
+                String(format: "%.1f GB", $0 / 1e9)
+            }
+        )
+        let changed = lastDisplay != display
+        guard changed || lastThermal != thermal || lastPressure != pressure ||
+              lastMappingEnabled != mappingEnabled else { return }
+        let cpu = display.temperature.snapshot ?? "N/A"
+        let ram = display.ram.snapshot ?? "N/A"
+        if changed {
             let title = NSMutableAttributedString(string: "")
             func append(_ value: String, _ color: NSColor) {
                 title.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
             }
             append(cpu, cpuLevel.color)
             append("  RAM ", .labelColor)
-            append(ram, display.ramLevel.color)
+            append(ram, display.ram.level.color)
             button.attributedTitle = title
             lastDisplay = display
         }
@@ -222,7 +252,10 @@ final class QuickInformation {
         default: thermalName = "Unavailable"
         }
         let capacity = memory.map { String(format: "%.1f GB", $0.total / 1e9) } ?? "N/A"
-        let detail = "CPU: \(cpu) (hottest recognized sensor) | Thermal state: \(thermalName) | Estimated available RAM: \(ram) of \(capacity) | Memory pressure: \(pressure == .critical ? "Critical" : pressure == .warning ? "Warning" : "No warning observed") | Keyboard mapping: \(mappingEnabled ? "ON" : "OFF")"
+        lastThermal = thermal
+        lastPressure = pressure
+        lastMappingEnabled = mappingEnabled
+        let detail = "Numbers are snapshots at each indicator's last level or availability change (not live readings). CPU: \(cpu) (hottest recognized sensor) | Thermal state: \(thermalName) | Estimated available RAM: \(ram) of \(capacity) | Memory pressure: \(pressure == .critical ? "Critical" : pressure == .warning ? "Warning" : "No warning observed") | Keyboard mapping: \(mappingEnabled ? "ON" : "OFF")"
         if button.toolTip != detail {
             button.toolTip = detail
             button.setAccessibilityLabel(detail)
