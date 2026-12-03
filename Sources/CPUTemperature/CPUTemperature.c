@@ -154,6 +154,8 @@ static uint32_t fourCC(const char *key) {
 }
 
 static int readSMC(io_connect_t connection, const SMCRequest *request, SMCRequest *response) {
+    // Do not let a previous reply satisfy validation for a subsequent request.
+    memset(response, 0, sizeof(*response));
     size_t size = sizeof(*response);
     return IOConnectCallStructMethod(connection, smcMethod, request, sizeof(*request), response, &size) ==
         kIOReturnSuccess && size == sizeof(*response) && response->result == 0;
@@ -169,28 +171,59 @@ static double readMacMiniM6Temperature(void) {
     }
     if (!supported) return NAN;
 
-    // Core and efficiency-cluster probes confirmed under per-CPU load.
-    // https://github.com/exelban/stats/issues/3668
+    // Community load tests identify these as super/performance probes and
+    // efficiency-cluster probes; this is not an Apple sensor specification.
+    // https://github.com/exelban/stats/issues/3668#issuecomment-6039026219
+    // https://github.com/exelban/stats/issues/3668#issuecomment-6881008829
     static const char keys[][5] = {
         "Tp07", "Tp09", "Tp0g", "Tp0j", "Tp0E", "Tp0I", "Tp0G", "Tp0L",
         "Tp0d", "Tp05", "Tp0m", "Tp0b", "Te07", "Te08", "Te09"
     };
+    // The temperature worker is serial. Cache only the validated flt/4-byte
+    // metadata (one bit per fixed key), never temperature data or connections.
+    enum { keyCount = sizeof(keys) / sizeof(keys[0]) };
+    _Static_assert(keyCount <= 32, "SMC metadata mask capacity exceeded");
+    static uint32_t validatedKeys;
+    static double nextProbe;
+    double now = (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9;
+    int probe = now >= nextProbe;
+    if (probe) nextProbe = now + 60;
+    if (!validatedKeys && !probe) return NAN;
+
     io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
-    if (!service) return NAN;
+    if (!service) {
+        validatedKeys = 0;
+        nextProbe = now + 60;
+        return NAN;
+    }
     io_connect_t connection = IO_OBJECT_NULL;
     kern_return_t result = IOServiceOpen(service, mach_task_self(), 0, &connection);
     IOObjectRelease(service);
-    if (result != kIOReturnSuccess) return NAN;
+    if (result != kIOReturnSuccess) {
+        validatedKeys = 0;
+        nextProbe = now + 60;
+        return NAN;
+    }
 
     double hottest = NAN;
-    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
-        SMCRequest request = {.key = fourCC(keys[i]), .command = smcReadKeyInfo};
-        SMCRequest response = {0};
-        if (!readSMC(connection, &request, &response) ||
-            response.dataSize != sizeof(float) || response.dataType != fourCC("flt ")) continue;
-        request.dataSize = response.dataSize;
+    for (size_t i = 0; i < keyCount; ++i) {
+        uint32_t bit = UINT32_C(1) << i;
+        SMCRequest request = {.key = fourCC(keys[i])};
+        SMCRequest response;
+        if (!(validatedKeys & bit)) {
+            if (!probe) continue;
+            request.command = smcReadKeyInfo;
+            if (!readSMC(connection, &request, &response) ||
+                response.dataSize != sizeof(float) || response.dataType != fourCC("flt ")) continue;
+            validatedKeys |= bit;
+        }
+        request.dataSize = sizeof(float);
         request.command = smcReadBytes;
-        if (!readSMC(connection, &request, &response)) continue;
+        if (!readSMC(connection, &request, &response)) {
+            // Retry invalidated metadata on the next bounded discovery cycle.
+            validatedKeys &= ~bit;
+            continue;
+        }
         float value;
         memcpy(&value, response.bytes, sizeof(value)); // Apple silicon float payload is little-endian.
         if (isfinite(value) && value > 0 && value < 120 &&

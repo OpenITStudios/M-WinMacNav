@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Cache validated Mac18,5 AppleSMC key metadata in a bounded bitmask; read live values every sample, retry unavailable keys with a one-minute backoff, and preserve sample-scoped connection cleanup.
+- Document explicit legacy modifier alignment and safe Dock backup recovery without restoring extra menu controls. Separate reported v0.1.0 evidence from untested Unreleased changes and correct local shell syntax checks.
 
 ## [0.1.0] - 2026-12-04
 - Build the native window switcher with Swift 6.4 by giving the ranking step an explicit type.
